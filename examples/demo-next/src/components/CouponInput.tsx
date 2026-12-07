@@ -8,7 +8,7 @@ export function CouponInput({ availableCoupons = [], onApply }: Props) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4">
       <label className="text-sm font-semibold text-slate-600" htmlFor="coupon">
-        쿠폰 코드
+        Coupon code
       </label>
       <div className="mt-2 flex gap-2">
         <input
