@@ -1,6 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ERROR_COPY, bundleComponent, loadProject, writeFallback } from '@screenproof/bundler';
+import {
+  ERROR_COPY,
+  type StateRender,
+  bundleComponent,
+  loadProject,
+  openBrowser,
+  renderStates,
+  writeFallback,
+} from '@screenproof/bundler';
 import {
   type Candidate,
   type Classification,
@@ -50,6 +58,8 @@ export type RunOptions = {
   timeoutSec: number;
   keep: boolean;
   previewUrl?: string;
+  /** open each bundle in headless Chrome and check every state (default true) */
+  render?: boolean;
 };
 
 export type ManifestComponent = {
@@ -71,6 +81,7 @@ export type ManifestComponent = {
   bundle: { path: string; bytes: number; ms: number } | null;
   error: { code: string; message: string } | null;
   warnings: string[];
+  render: { checked: boolean; states: StateRender[] };
 };
 
 export type Manifest = {
@@ -217,6 +228,7 @@ export async function run(o: RunOptions): Promise<number> {
       bundle: null,
       error: null,
       warnings: [],
+      render: { checked: false, states: [] },
     };
     log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
     log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
@@ -260,6 +272,36 @@ export async function run(o: RunOptions): Promise<number> {
   }
   if (!o.keep) fs.rmSync(path.join(outRoot, '.work'), { recursive: true, force: true });
 
+  // Render check: open each bundle once and step through the states (spec FR-04 acceptance)
+  let renderNote = { checked: false, text: '--no-render' };
+  const toRender = manifest.components.filter((x) => x.status === 'ready');
+  if (o.render !== false && toRender.length) {
+    const rb = await openBrowser();
+    if ('error' in rb) {
+      renderNote = { checked: false, text: rb.error };
+      log(`▸ render: 건너뜀 — ${rb.error}`);
+    } else {
+      renderNote = { checked: true, text: rb.label };
+      log(`▸ render: ${rb.label}`);
+      try {
+        for (const x of toRender) {
+          const html = path.join(outRoot, x.bundle!.path);
+          const res = await renderStates(rb, html, x.states, {
+            screenshotDir: path.join(path.dirname(html), 'shots'),
+            artifactRoot: outRoot,
+          });
+          x.render = { checked: true, states: res };
+          const mark = { ok: '✓', blank: '○', error: '✗' } as const;
+          log(`  ${x.display_name.padEnd(22)} ${res.map((r) => `${r.state} ${mark[r.status]}`).join(' ')}`);
+          for (const r of res.filter((y) => y.status === 'error'))
+            log(`     ✗ ${r.state}: ${(r.message ?? '').slice(0, 140)}`);
+        }
+      } finally {
+        await rb.browser.close();
+      }
+    }
+  }
+
   const ready = manifest.components.filter((x) => x.status === 'ready');
   manifest.duration_ms = Date.now() - t0;
   fs.writeFileSync(path.join(outRoot, 'manifest.json'), JSON.stringify(manifest, null, 2));
@@ -287,6 +329,13 @@ export async function run(o: RunOptions): Promise<number> {
           ? `파일 변경 ${x.changed_lines}줄`
           : `렌더 영역 ${x.changed_lines}줄`,
       status: x.status,
+      render: x.render.checked
+        ? {
+            checked: true,
+            failed: x.render.states.filter((r) => r.status === 'error').map((r) => r.state),
+            blank: x.render.states.filter((r) => r.status === 'blank').map((r) => r.state),
+          }
+        : undefined,
       reason:
         x.status === 'fallback'
           ? x.classify === 'needs_app_shell'
@@ -316,6 +365,7 @@ export async function run(o: RunOptions): Promise<number> {
       omitted: omitted.length,
       artifactsUrl: runUrl,
       history,
+      renderNote,
       version: VERSION,
       issuesUrl: 'https://github.com/screenproof/screenproof/issues',
     });

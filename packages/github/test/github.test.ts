@@ -105,6 +105,7 @@ describe('renderComment', () => {
           { state: 'error', effective: false },
           { state: 'longText', effective: true },
         ],
+        render: { checked: true, failed: ['error'], blank: [] },
       },
       {
         name: 'EmptyCart',
@@ -123,10 +124,31 @@ describe('renderComment', () => {
     expect(lines[1]).toBe('## 🖼️ Screenproof · 화면 2개 변경됨');
     expect(body).toContain('`feat/checkout` → `main` · `4f2c1ab` · 71초 만에 생성');
     expect(body).toContain('🚫 격리 실패 → 폴백');
-    expect(body).toContain('✅ 번들 생성');
+    expect(body).toContain('❌ 렌더 오류 (에러)');
+    expect(body).toContain('렌더 오류: `CheckoutSummary` — 에러 상태');
     expect(body).toContain('⚠️ 3/5 (로딩·에러 없음)');
     expect(body).not.toContain('렌더됨');
     expect(body).toContain('<details><summary>실행 정보</summary>');
+  });
+
+  it('says plainly when no browser ran', () => {
+    const body = renderComment({
+      ...base,
+      components: [{ ...base.components[0]!, render: undefined }],
+      renderNote: { checked: false, text: 'Chrome 없음' },
+    });
+    expect(body).toContain('✅ 번들 생성 (렌더 미확인)');
+    expect(body).toContain('렌더 확인 생략: Chrome 없음');
+  });
+
+  it('marks a clean render', () => {
+    const body = renderComment({
+      ...base,
+      components: [{ ...base.components[0]!, render: { checked: true, failed: [], blank: ['empty'] } }],
+      renderNote: { checked: true, text: 'Chrome 143.0' },
+    });
+    expect(body).toContain('✅ 렌더됨 (빈 화면: 빈값)');
+    expect(body).toContain('렌더 확인: Chrome 143.0에서');
   });
 
   it('escapes table pipes in user text', () => {

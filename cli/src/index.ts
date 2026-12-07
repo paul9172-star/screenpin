@@ -21,6 +21,7 @@ run 옵션:
   --timeout <sec>     컴포넌트당 빌드 제한 (기본 240)
   --preview-url <url> 격리 실패 시 안내할 Preview 주소
   --json              매니페스트를 stdout으로 출력 (로그는 stderr)
+  --no-render         헤드리스 Chrome 렌더 확인을 건너뜀
   --keep              하네스 작업 폴더를 남김 (디버깅)
 `;
 
@@ -55,6 +56,7 @@ async function main(): Promise<number> {
         'preview-url': { type: 'string' },
         json: { type: 'boolean', default: false },
         keep: { type: 'boolean', default: false },
+        'no-render': { type: 'boolean', default: false },
       },
     });
     return run({
@@ -71,6 +73,7 @@ async function main(): Promise<number> {
       previewUrl: values['preview-url'],
       json: values.json!,
       keep: values.keep!,
+      render: !values['no-render'],
     });
   }
   console.error(`알 수 없는 명령: ${cmd}\n`);
