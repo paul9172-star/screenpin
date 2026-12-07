@@ -7,7 +7,7 @@ export async function EmptyCart() {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-10 text-center">
       <p className="text-lg font-semibold">장바구니가 비었어요</p>
-      <p className="text-slate-500">마음에 드는 상품을 담아 보세요.</p>
+      <p className="text-slate-500">마음에 드는 상품을 골라 담아 보세요.</p>
     </section>
   );
 }

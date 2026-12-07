@@ -37,7 +37,7 @@ export function CheckoutSummary({ coupon }: Props) {
   const discount = coupon ? Math.round(subtotal * coupon.rate) : 0;
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4">
-      <h2 className="mb-2 text-lg font-bold">주문 요약</h2>
+      <h2 className="mb-2 text-lg font-bold">주문 내역</h2>
       <ul>
         {items.map((i) => (
           <li key={i.id} className="flex justify-between py-1">
