@@ -6,12 +6,15 @@ import {
   type Classification,
   DEFAULT_EXCLUDE,
   type JsonSchema,
+  type StateCoverage,
   UI_EXTENSIONS,
+  UI_STATES,
   canonical,
   changedFiles,
   changedRanges,
   classify,
   findCandidates,
+  generateStates,
   git,
   isInside,
   mergeBase,
@@ -63,6 +66,7 @@ export type ManifestComponent = {
   file_level: boolean;
   is_new: boolean;
   states: string[];
+  state_coverage: StateCoverage[];
   props_schema: JsonSchema;
   bundle: { path: string; bytes: number; ms: number } | null;
   error: { code: string; message: string } | null;
@@ -207,7 +211,8 @@ export async function run(o: RunOptions): Promise<number> {
       changed_lines: c.changedLines,
       file_level: c.fileLevel,
       is_new: entry.isNew,
-      states: ['default'],
+      states: [...UI_STATES],
+      state_coverage: [],
       props_schema: propsSchema(c.fn),
       bundle: null,
       error: null,
@@ -215,6 +220,8 @@ export async function run(o: RunOptions): Promise<number> {
     };
     log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
     log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
+    const states = generateStates(m.props_schema, cls.providers);
+    m.state_coverage = states.coverage;
 
     const fallback = (code: string, reason: string) => {
       m.error = { code, message: reason };
@@ -234,11 +241,14 @@ export async function run(o: RunOptions): Promise<number> {
         workDir: path.join(outRoot, '.work', safeId(c.id)),
         timeoutMs: o.timeoutSec * 1000,
         keepWorkDir: o.keep,
+        states,
       });
       if (res.ok) {
         m.status = 'ready';
         m.bundle = { path: toPosix(path.relative(outRoot, res.htmlPath)), bytes: res.bytes, ms: res.ms };
         m.warnings = res.warnings;
+        const cov = states.coverage.map((x) => `${x.state} ${x.effective ? '✓' : '✗'}`).join(' ');
+        log(`     ├ states: ${cov}`);
         log(`     └ bundle ✓ ${(res.bytes / 1024).toFixed(0)} KB · ${(res.ms / 1000).toFixed(1)}s`);
       } else {
         fallback(res.code, `${ERROR_COPY[res.code]} ${res.message}`.trim());
@@ -256,7 +266,8 @@ export async function run(o: RunOptions): Promise<number> {
   log(
     `▸ bundle ${ready.length}/${manifest.components.length} ok (${(ready.reduce((n, x) => n + (x.bundle?.bytes ?? 0), 0) / 1024).toFixed(0)} KB)`,
   );
-  log(`▸ artifacts → ${toPosix(path.relative(process.cwd(), outRoot)) || '.'}`);
+  log(`▸ artifacts → ${outRoot}`);
+  for (const x of manifest.components) if (x.bundle) log(`  · ${x.display_name}: ${path.join(outRoot, x.bundle.path)}`);
 
   if (o.comment || o.dryRun) {
     const runUrl =
@@ -282,8 +293,17 @@ export async function run(o: RunOptions): Promise<number> {
             ? x.classify_reason
             : (x.error?.code ?? '')
           : undefined,
-      link: x.status === 'fallback' && o.previewUrl ? o.previewUrl : undefined,
-      linkLabel: x.status === 'fallback' && o.previewUrl ? 'Preview에서 보기' : undefined,
+      states:
+        x.status === 'ready' ? x.state_coverage.map((c) => ({ state: c.state, effective: c.effective })) : undefined,
+      link: x.status === 'fallback' ? o.previewUrl : runUrl,
+      linkLabel:
+        x.status === 'fallback'
+          ? o.previewUrl
+            ? 'Preview에서 보기'
+            : undefined
+          : runUrl
+            ? '아티팩트 받기'
+            : undefined,
     }));
     const body = renderComment({
       repo: repo ?? 'local/repo',

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { canonical } from '@screenproof/core';
+import { type ComponentStates, canonical } from '@screenproof/core';
 import react from '@vitejs/plugin-react';
 import { type Plugin, build } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -23,6 +23,8 @@ export type BundleOptions = {
   workDir: string;
   timeoutMs?: number;
   keepWorkDir?: boolean;
+  /** the five state fixtures to embed; defaults to empty props in every state */
+  states?: ComponentStates;
 };
 
 function nextFontPlugin(): Plugin {
@@ -85,7 +87,7 @@ export async function bundleComponent(
 ): Promise<BundleResult> {
   const t0 = Date.now();
   fs.rmSync(opts.workDir, { recursive: true, force: true });
-  writeHarness(opts.workDir, target, ctx);
+  writeHarness(opts.workDir, target, ctx, opts.states);
   const dir = canonical(opts.workDir);
   const dist = path.join(dir, 'dist');
   try {

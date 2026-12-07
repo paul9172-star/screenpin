@@ -1,27 +1,110 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { type ComponentStates, STATE_LABELS, UI_STATES, generateStates } from '@screenproof/core';
 import type { ProjectContext } from './project';
 import { SHIM_FILES } from './shims';
 
 export type HarnessTarget = { file: string; exportName: string; displayName: string };
 
-/**
- * Write the entry files that mount one component on its own.
- * W1 renders the default state with empty props; W2 adds the five state fixtures and the
- * postMessage state switch (spec §5.3-c-1).
- */
-export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectContext): void {
-  fs.mkdirSync(dir, { recursive: true });
-  for (const [name, body] of Object.entries(SHIM_FILES)) fs.writeFileSync(path.join(dir, name), body);
+/** What the bundle embeds as `__states.json`. */
+export type HarnessStatesFile = {
+  component: string;
+  order: string[];
+  labels: Record<string, string>;
+  fixtures: Record<string, { props: Record<string, unknown>; fetch: 'pending' | 'reject' | 'empty' }>;
+  coverage: { state: string; effective: boolean; reason: string }[];
+};
 
-  fs.writeFileSync(
-    path.join(dir, '_env.ts'),
-    `const g: any = globalThis;
+export function statesFile(component: string, states: ComponentStates): HarnessStatesFile {
+  return {
+    component,
+    order: [...UI_STATES],
+    labels: { ...STATE_LABELS },
+    fixtures: states.fixtures,
+    coverage: states.coverage,
+  };
+}
+
+const ENV = `const g: any = globalThis;
 g.process = g.process || { env: { NODE_ENV: 'production' } };
 g.global = g.global || g;
-// An artifact never reaches the network (CSP connect-src 'none'); pending requests keep data hooks in loading.
-g.fetch = () => new Promise(() => {});
-`,
+// An artifact never reaches the network (CSP connect-src 'none'). Each state decides how requests end:
+// pending keeps data hooks loading, reject drives their error branch, empty answers with [].
+g.__SP_FETCH__ = 'pending';
+g.fetch = () => {
+  const mode = g.__SP_FETCH__;
+  if (mode === 'reject') return Promise.reject(new TypeError('Failed to fetch'));
+  if (mode === 'empty') return Promise.resolve(new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }));
+  return new Promise(() => {});
+};
+`;
+
+/**
+ * Floating state switcher shown only when the bundle is opened on its own (not inside the viewer iframe),
+ * so a downloaded artifact is reviewable before the hosted viewer exists. Lives in a shadow root so the
+ * component's CSS and the toolbar's CSS never touch.
+ */
+const TOOLBAR = `type Item = { state: string; label: string; effective: boolean; reason: string };
+
+export function mountToolbar(component: string, items: Item[], onPick: (s: string) => void) {
+  const host = document.createElement('div');
+  host.setAttribute('data-screenproof-toolbar', '');
+  document.body.appendChild(host);
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = \`<style>
+    :host{all:initial}
+    .bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:max-content;z-index:2147483647;display:flex;align-items:center;gap:4px;padding:6px;border-radius:12px;background:#111827;color:#f9fafb;font:500 13px/1.2 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100vw - 32px);flex-wrap:wrap}
+    .name{padding:0 8px;color:#9ca3af;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+    button{all:unset;cursor:pointer;padding:6px 10px;border-radius:8px;color:#e5e7eb}
+    button:hover{background:#1f2937}
+    button:focus-visible{outline:2px solid #60a5fa;outline-offset:1px}
+    button[aria-pressed="true"]{background:#f9fafb;color:#111827}
+    button.dim{opacity:.55}
+    kbd{font:11px ui-monospace,Menlo,monospace;opacity:.6;margin-right:4px}
+  </style><div class="bar" role="toolbar" aria-label="화면 상태"></div>\`;
+  const bar = root.querySelector('.bar')!;
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = component;
+  bar.appendChild(name);
+  const buttons = items.map((it, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<kbd>' + (i + 1) + '</kbd>' + it.label;
+    b.title = (it.effective ? '' : '변화 없을 수 있음: ') + it.reason;
+    if (!it.effective) b.className = 'dim';
+    b.addEventListener('click', () => onPick(it.state));
+    bar.appendChild(b);
+    return b;
+  });
+  window.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement | null;
+    if (e.metaKey || e.ctrlKey || e.altKey || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) || t?.isContentEditable) return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= items.length) onPick(items[n - 1]!.state);
+  });
+  return {
+    update(state: string) {
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(items[i]!.state === state)));
+    },
+  };
+}
+`;
+
+/**
+ * Write the entry files that mount one component on its own, with all five states embedded.
+ * The state comes from `?state=` (or `#state=`) on load and from `set-state` messages afterwards.
+ * Messages are trusted only from the parent window and, when the page was given a nonce, only with it
+ * (spec §5.3-c-1, §5.3-c-6: an opaque-origin iframe can't check `event.origin`).
+ */
+export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectContext, states?: ComponentStates): void {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [name, body] of Object.entries(SHIM_FILES)) fs.writeFileSync(path.join(dir, name), body);
+  fs.writeFileSync(path.join(dir, '_env.ts'), ENV);
+  fs.writeFileSync(path.join(dir, '_toolbar.ts'), TOOLBAR);
+  fs.writeFileSync(
+    path.join(dir, '__states.json'),
+    JSON.stringify(statesFile(target.displayName, states ?? generateStates({ type: 'object', properties: {} }))),
   );
 
   const imports: string[] = [];
@@ -68,31 +151,90 @@ import React from 'react';
 ${mount}
 ${ctx.globalCss ? `import ${JSON.stringify(ctx.globalCss)};` : ''}
 ${imports.join('\n')}
+import RAW from './__states.json';
+import { mountToolbar } from './_toolbar';
 import * as Mod from ${JSON.stringify(target.file)};
 
 const Comp: any = (Mod as any)[${JSON.stringify(target.exportName)}] ?? (Mod as any).default;
 const w: any = window;
-const send = (msg: any) => { try { parent !== window && parent.postMessage({ source: 'screenproof', ...msg }, '*'); } catch {} };
-w.__ARTIFACT__ = { status: 'mounting' };
+const noop = () => {};
+const revive = (v: any): any =>
+  Array.isArray(v) ? v.map(revive) : v && typeof v === 'object' ? (v.__sp_fn ? noop : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]))) : v;
+const ORDER: string[] = (RAW as any).order;
+const FIXTURES: Record<string, { props: any; fetch: string }> = Object.fromEntries(
+  ORDER.map((s) => [s, { props: revive((RAW as any).fixtures[s].props), fetch: (RAW as any).fixtures[s].fetch }]),
+);
+const params = new URLSearchParams(location.search);
+const hashParams = new URLSearchParams(location.hash.slice(1));
+const NONCE = params.get('nonce') ?? '';
+const asked = params.get('state') ?? hashParams.get('state') ?? 'default';
+const INITIAL = ORDER.includes(asked) ? asked : 'default';
+const embedded = window.parent !== window;
+const send = (msg: any) => { try { if (embedded) window.parent.postMessage({ source: 'screenproof', nonce: NONCE, ...msg }, '*'); } catch {} };
+w.__ARTIFACT__ = { status: 'mounting', state: INITIAL };
 
-class Boundary extends React.Component<any, { err: any }> {
+class Boundary extends React.Component<{ state: string; children: any }, { err: any }> {
   state = { err: null as any };
   static getDerivedStateFromError(err: any) { return { err }; }
   componentDidCatch(err: any) {
-    w.__ARTIFACT__ = { status: 'error', message: String(err?.message ?? err) };
-    send({ type: 'render-error', message: w.__ARTIFACT__.message });
+    w.__ARTIFACT__ = { status: 'error', state: this.props.state, message: String(err?.message ?? err) };
+    send({ type: 'render-error', state: this.props.state, message: w.__ARTIFACT__.message });
   }
   componentDidMount() {
-    if (w.__ARTIFACT__.status === 'mounting') { w.__ARTIFACT__ = { status: 'mounted' }; send({ type: 'ready', height: document.body.scrollHeight }); }
+    if (!this.state.err) w.__ARTIFACT__ = { status: 'mounted', state: this.props.state };
   }
-  render() { return this.state.err ? <pre id="artifact-error">{String(this.state.err?.message ?? this.state.err)}</pre> : this.props.children; }
+  render() {
+    return this.state.err
+      ? <pre id="artifact-error" style={{ padding: 16, color: '#b91c1c', whiteSpace: 'pre-wrap' }}>{this.props.state} 상태 렌더 오류: {String(this.state.err?.message ?? this.state.err)}</pre>
+      : this.props.children;
+  }
+}
+
+let toolbar: { update(s: string): void } | null = null;
+let pick: (s: string) => void = noop;
+if (!embedded && params.get('toolbar') !== '0') {
+  const cov: any[] = (RAW as any).coverage;
+  toolbar = mountToolbar((RAW as any).component, ORDER.map((s) => {
+    const c = cov.find((x) => x.state === s) ?? { effective: true, reason: '' };
+    return { state: s, label: (RAW as any).labels[s] ?? s, effective: c.effective, reason: c.reason };
+  }), (s) => pick(s));
+}
+
+function Harness() {
+  const [state, setState] = React.useState(INITIAL);
+  w.__SP_FETCH__ = FIXTURES[state]!.fetch; // set before children render and start requests
+  pick = (s) => { if (ORDER.includes(s)) setState(s); };
+  React.useEffect(() => {
+    document.documentElement.dataset.spState = state;
+    toolbar?.update(state);
+    send({ type: 'state-applied', state });
+  }, [state]);
+  React.useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!embedded || e.source !== window.parent) return;
+      const d: any = e.data;
+      if (!d || typeof d !== 'object' || (NONCE && d.nonce !== NONCE)) return;
+      if (d.type === 'set-state' && ORDER.includes(d.state)) setState(d.state);
+      if (d.type === 'ping') send({ type: 'pong' });
+    };
+    window.addEventListener('message', onMessage);
+    w.__SP_SET_STATE__ = (s: string) => pick(s);
+    send({ type: 'ready', states: ORDER, version: 1 });
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+  // key={state}: each state starts from a clean tree (fresh QueryClient, cleared error boundary)
+  return (
+    <Boundary key={state} state={state}>
+      ${open}<React.Suspense fallback={null}><div id="artifact-root" data-state={state}><Comp {...FIXTURES[state]!.props} /></div></React.Suspense>${close}
+    </Boundary>
+  );
 }
 
 window.addEventListener('error', (e) => send({ type: 'render-error', message: String(e.message) }));
 if (typeof Comp !== 'function' && typeof Comp !== 'object') {
   w.__ARTIFACT__ = { status: 'error', message: 'export를 찾지 못했습니다: ${target.exportName}' };
 } else {
-  mount(<Boundary>${open}<React.Suspense fallback={null}><div id="artifact-root"><Comp /></div></React.Suspense>${close}</Boundary>);
+  mount(<Harness />);
 }
 `,
   );

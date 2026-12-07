@@ -94,6 +94,11 @@ describe('writeHarness', () => {
     expect(main).toContain('globals.css');
     expect(fs.existsSync(path.join(dir, 'next-navigation.tsx'))).toBe(true);
     expect(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')).toContain('<title>A · Screenproof</title>');
+    const states = JSON.parse(fs.readFileSync(path.join(dir, '__states.json'), 'utf8'));
+    expect(states.order).toEqual(['default', 'loading', 'empty', 'error', 'longText']);
+    expect(main).toContain('e.source !== window.parent');
+    expect(main).toContain('NONCE && d.nonce !== NONCE');
+    expect(fs.existsSync(path.join(dir, '_toolbar.ts'))).toBe(true);
   });
 });
 
