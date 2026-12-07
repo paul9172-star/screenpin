@@ -12,6 +12,8 @@ export type StateRender = {
   ms: number;
   /** path of the screenshot relative to the artifact root, when taken */
   screenshot?: string;
+  /** longText only: the page scrolls sideways at a 375px phone width */
+  overflowMobile?: boolean;
 };
 
 export type RenderBrowser = { browser: Browser; label: string };
@@ -116,6 +118,16 @@ export async function renderStates(
         r.message = pageErrors[0];
       } else if (pageErrors.length) {
         r.message = pageErrors[0];
+      }
+      if (state === 'longText' && r.status === 'ok') {
+        // a long word or a fixed-width row breaking a phone layout is the classic long-text bug
+        const vp = page.viewportSize();
+        await page.setViewportSize({ width: 375, height: 800 });
+        await page.waitForTimeout(120);
+        r.overflowMobile = await page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        );
+        if (vp) await page.setViewportSize(vp);
       }
       if (opts.screenshotDir) {
         fs.mkdirSync(opts.screenshotDir, { recursive: true });

@@ -13,6 +13,7 @@ import {
   type Candidate,
   type Classification,
   DEFAULT_EXCLUDE,
+  type Finding,
   type JsonSchema,
   type StateCoverage,
   UI_EXTENSIONS,
@@ -28,7 +29,9 @@ import {
   mergeBase,
   propsSchema,
   rankCandidates,
+  rankFindings,
   resolveRef,
+  runRules,
   toPosix,
   topLevel,
 } from '@screenproof/core';
@@ -96,6 +99,7 @@ export type Manifest = {
   framework: { react: string | null; next: string | null; tailwind: string | null };
   components: ManifestComponent[];
   omitted: { id: string; file: string; changed_lines: number }[];
+  checklist: (Omit<Finding, 'file'> & { file: string })[];
   duration_ms: number;
 };
 
@@ -168,6 +172,7 @@ export async function run(o: RunOptions): Promise<number> {
     framework: { react: ctx.reactVersion, next: ctx.installed('next'), tailwind: ctx.installed('tailwindcss') },
     components: [],
     omitted: [],
+    checklist: [],
     duration_ms: 0,
   };
 
@@ -192,6 +197,8 @@ export async function run(o: RunOptions): Promise<number> {
   project.resolveSourceFileDependencies();
 
   const found: Candidate[] = [];
+  // per component: what the rules need after the render step
+  const ruleInputs = new Map<string, { c: Candidate; sf: SourceFile; providers: string[] }>();
   for (const f of ui) {
     const abs = path.join(repoTop, f.path);
     found.push(...findCandidates(files.get(abs)!.sf, ranges.get(f.path) ?? [], { maxPerFile: 3 }));
@@ -269,6 +276,7 @@ export async function run(o: RunOptions): Promise<number> {
       }
     }
     manifest.components.push(m);
+    ruleInputs.set(m.id, { c, sf: entry.sf, providers: cls.providers });
   }
   if (!o.keep) fs.rmSync(path.join(outRoot, '.work'), { recursive: true, force: true });
 
@@ -301,6 +309,31 @@ export async function run(o: RunOptions): Promise<number> {
       }
     }
   }
+
+  // keyless checklist: static rules on the source plus what the render step saw (spec FR-05)
+  const findings: Finding[] = [];
+  for (const m of manifest.components) {
+    const input = ruleInputs.get(m.id);
+    if (!input) continue;
+    findings.push(
+      ...runRules({
+        sf: input.sf,
+        fn: input.c.fn,
+        component: m.display_name,
+        providers: input.providers,
+        // state fixtures only mean something for components that actually render in isolation
+        coverage: m.status === 'ready' ? m.state_coverage : undefined,
+        render: m.render.checked ? m.render.states : undefined,
+      }),
+    );
+  }
+  const ranked = rankFindings(findings, 10);
+  manifest.checklist = ranked.map((f) => ({ ...f, file: toPosix(path.relative(projectRoot, f.file)) }));
+  if (ranked.length) {
+    const count = (sev: string) => ranked.filter((f) => f.severity === sev).length;
+    log(`▸ checklist: ${ranked.length} items (${count('high')} high, ${count('medium')} medium, ${count('low')} low)`);
+    for (const f of manifest.checklist) log(`  ${f.severity.padEnd(6)} ${f.file}:${f.line}  ${f.title}`);
+  } else log('▸ checklist: 0 items');
 
   const ready = manifest.components.filter((x) => x.status === 'ready');
   manifest.duration_ms = Date.now() - t0;
@@ -366,6 +399,18 @@ export async function run(o: RunOptions): Promise<number> {
       artifactsUrl: runUrl,
       history,
       renderNote,
+      checklist: manifest.checklist.map((f) => {
+        const fromRepo = toPosix(path.relative(repoTop, path.join(projectRoot, f.file)));
+        return {
+          severity: f.severity,
+          title: f.title,
+          location: `${path.basename(f.file)}:${f.line}`,
+          locationUrl: repo
+            ? `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${repo}/blob/${headSha}/${fromRepo}#L${f.line}`
+            : undefined,
+          suggestion: f.evidence ? `${f.suggestion} (${f.evidence})` : f.suggestion,
+        };
+      }),
       version: VERSION,
       issuesUrl: 'https://github.com/screenproof/screenproof/issues',
     });

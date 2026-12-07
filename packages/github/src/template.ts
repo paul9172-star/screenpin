@@ -117,7 +117,14 @@ export function renderComment(c: CommentInput): string {
     );
 
   if (c.checklist?.length) {
-    parts.push('', '### 🤖 기획 관점 체크리스트', '', '| 심각도 | 항목 | 위치 | 제안 |', '|---|---|---|---|');
+    const n = (sev: string) => c.checklist!.filter((x) => x.severity === sev).length;
+    parts.push(
+      '',
+      `### 🤖 기획 관점 체크리스트 · ${c.checklist.length}건 (🔴 ${n('high')} · 🟡 ${n('medium')} · 🟢 ${n('low')})`,
+      '',
+      '| 심각도 | 항목 | 위치 | 제안 |',
+      '|---|---|---|---|',
+    );
     for (const it of c.checklist) {
       const loc = it.locationUrl ? `[\`${esc(it.location)}\`](${it.locationUrl})` : `\`${esc(it.location)}\``;
       parts.push(`| ${SEVERITY[it.severity]} | ${esc(it.title)} | ${loc} | ${esc(it.suggestion)} |`);

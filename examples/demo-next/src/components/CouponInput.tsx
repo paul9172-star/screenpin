@@ -19,7 +19,7 @@ export function CouponInput({ availableCoupons = [], onApply }: Props) {
           placeholder="쿠폰 코드를 입력하세요"
         />
         <button type="button" className="rounded-lg bg-slate-900 px-4 text-white" onClick={() => onApply?.(code)}>
-          적용
+          적용하기
         </button>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
