@@ -100,6 +100,21 @@ describe('mockValue', () => {
   it('is deterministic', () => {
     expect(JSON.stringify(mockValue(JOB_CARD, 'longText'))).toBe(JSON.stringify(mockValue(JOB_CARD, 'longText')));
   });
+
+  it('never injects React reserved or conflicting props like dangerouslySetInnerHTML, ref, or key', () => {
+    const s = obj({
+      children: { type: 'string', 'x-artifact': 'richtext' },
+      dangerouslySetInnerHTML: obj({ __html: { type: 'string' } }),
+      ref: { type: 'object' },
+      key: { type: 'string' },
+      suppressHydrationWarning: { type: 'boolean' },
+      label: { type: 'string' },
+    });
+    expect(mockValue(s, 'default')).toEqual({
+      children: '예시 콘텐츠',
+      label: '겨울 시즌 신상품 기획전',
+    });
+  });
 });
 
 describe('generateStates', () => {
