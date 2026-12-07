@@ -151,6 +151,31 @@ describe('renderComment', () => {
     expect(body).toContain('렌더 확인: Chrome 143.0에서');
   });
 
+  it('lists the checklist with severity counts and code links', () => {
+    const body = renderComment({
+      ...base,
+      checklist: [
+        {
+          severity: 'high',
+          title: '빈 상태에 다음 행동 유도(CTA)가 없습니다',
+          location: 'EmptyCart.tsx:9',
+          locationUrl: 'https://github.com/o/r/blob/abc/src/EmptyCart.tsx#L9',
+          suggestion: '버튼 추가',
+        },
+        {
+          severity: 'medium',
+          title: '목록이 비었을 때의 화면이 없습니다',
+          location: 'CouponInput.tsx:22',
+          suggestion: '안내 추가',
+        },
+      ],
+    });
+    expect(body).toContain('### 🤖 기획 관점 체크리스트 · 2건 (🔴 1 · 🟡 1 · 🟢 0)');
+    expect(body).toContain(
+      '| 🔴 높음 | 빈 상태에 다음 행동 유도(CTA)가 없습니다 | [`EmptyCart.tsx:9`](https://github.com/o/r/blob/abc/src/EmptyCart.tsx#L9) | 버튼 추가 |',
+    );
+  });
+
   it('escapes table pipes in user text', () => {
     expect(renderComment({ ...base, components: [{ ...base.components[0]!, change: 'a | b' }] })).toContain('a \\| b');
   });

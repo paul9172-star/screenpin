@@ -4,6 +4,7 @@ export * from './diff';
 export * from './git';
 export * from './mock';
 export * from './paths';
+export * from './rules';
 export * from './schema';
 
 /** Files never treated as UI components (spec FR-01). */
