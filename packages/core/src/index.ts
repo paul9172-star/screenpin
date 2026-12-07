@@ -2,6 +2,7 @@ export * from './classify';
 export * from './components';
 export * from './diff';
 export * from './git';
+export * from './mock';
 export * from './paths';
 export * from './schema';
 

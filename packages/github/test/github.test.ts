@@ -93,7 +93,19 @@ describe('renderComment', () => {
     durationMs: 71_400,
     version: '0.1.0',
     components: [
-      { name: 'CheckoutSummary', file: 'src/CheckoutSummary.tsx', change: '변경 12줄', status: 'ready' as const },
+      {
+        name: 'CheckoutSummary',
+        file: 'src/CheckoutSummary.tsx',
+        change: '변경 12줄',
+        status: 'ready' as const,
+        states: [
+          { state: 'default', effective: true },
+          { state: 'loading', effective: false },
+          { state: 'empty', effective: true },
+          { state: 'error', effective: false },
+          { state: 'longText', effective: true },
+        ],
+      },
       {
         name: 'EmptyCart',
         file: 'src/EmptyCart.tsx',
@@ -111,6 +123,9 @@ describe('renderComment', () => {
     expect(lines[1]).toBe('## 🖼️ Screenproof · 화면 2개 변경됨');
     expect(body).toContain('`feat/checkout` → `main` · `4f2c1ab` · 71초 만에 생성');
     expect(body).toContain('🚫 격리 실패 → 폴백');
+    expect(body).toContain('✅ 번들 생성');
+    expect(body).toContain('⚠️ 3/5 (로딩·에러 없음)');
+    expect(body).not.toContain('렌더됨');
     expect(body).toContain('<details><summary>실행 정보</summary>');
   });
 
