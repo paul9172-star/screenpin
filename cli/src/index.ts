@@ -1,0 +1,87 @@
+import { parseArgs } from 'node:util';
+import { doctor } from './doctor';
+import { VERSION, run } from './run';
+
+const HELP = `screenproof ${VERSION} (가칭)
+
+사용법:
+  screenproof run [옵션]      바뀐 컴포넌트를 찾아 단일 HTML로 렌더하고 PR 코멘트를 남깁니다
+  screenproof doctor [--root] 실행 환경을 점검합니다
+
+run 옵션:
+  --root <dir>        앱 폴더 (package.json 위치, 기본: 현재 폴더)
+  --base <ref>        기준 커밋/브랜치 (기본: origin/main 등 자동)
+  --head <ref>        대상 커밋 (기본: HEAD)
+  --pr <number>       PR 번호 (코멘트용)
+  --repo <owner/name> 저장소 (기본: GITHUB_REPOSITORY)
+  --comment           PR 코멘트 작성/갱신 (GITHUB_TOKEN 필요)
+  --dry-run           코멘트를 게시하지 않고 .pr-artifact/comment.md로 저장
+  --out <dir>         출력 폴더 (기본: <root>/.pr-artifact)
+  --max <n>           최대 컴포넌트 수 (기본 12)
+  --timeout <sec>     컴포넌트당 빌드 제한 (기본 240)
+  --preview-url <url> 격리 실패 시 안내할 Preview 주소
+  --json              매니페스트를 stdout으로 출력 (로그는 stderr)
+  --keep              하네스 작업 폴더를 남김 (디버깅)
+`;
+
+async function main(): Promise<number> {
+  const [cmd, ...rest] = process.argv.slice(2);
+  if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
+    console.log(HELP);
+    return cmd ? 0 : 1;
+  }
+  if (cmd === '--version' || cmd === '-v') {
+    console.log(VERSION);
+    return 0;
+  }
+  if (cmd === 'doctor') {
+    const { values } = parseArgs({ args: rest, options: { root: { type: 'string' } } });
+    return doctor(values.root);
+  }
+  if (cmd === 'run') {
+    const { values } = parseArgs({
+      args: rest,
+      options: {
+        root: { type: 'string' },
+        base: { type: 'string' },
+        head: { type: 'string' },
+        pr: { type: 'string' },
+        repo: { type: 'string' },
+        comment: { type: 'boolean', default: false },
+        'dry-run': { type: 'boolean', default: false },
+        out: { type: 'string' },
+        max: { type: 'string', default: '12' },
+        timeout: { type: 'string', default: '240' },
+        'preview-url': { type: 'string' },
+        json: { type: 'boolean', default: false },
+        keep: { type: 'boolean', default: false },
+      },
+    });
+    return run({
+      root: values.root,
+      base: values.base,
+      head: values.head,
+      pr: values.pr ? Number(values.pr) : undefined,
+      repo: values.repo,
+      comment: values.comment!,
+      dryRun: values['dry-run']!,
+      out: values.out,
+      max: Number(values.max),
+      timeoutSec: Number(values.timeout),
+      previewUrl: values['preview-url'],
+      json: values.json!,
+      keep: values.keep!,
+    });
+  }
+  console.error(`알 수 없는 명령: ${cmd}\n`);
+  console.log(HELP);
+  return 1;
+}
+
+main().then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(`✖ ${e?.message ?? e}`);
+    process.exit(1);
+  },
+);

@@ -1,0 +1,21 @@
+{
+  "name": "@screenproof/cli",
+  "version": "0.1.0",
+  "description": "PR의 바뀐 화면 컴포넌트만 떼어 단일 HTML로 렌더하고 PR 코멘트를 다는 CLI (가칭 Screenproof)",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "screenproof": "./bin/screenproof.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@screenproof/bundler": "workspace:*",
+    "@screenproof/core": "workspace:*",
+    "@screenproof/github": "workspace:*",
+    "ts-morph": "24.0.0",
+    "tsx": "4.19.2"
+  }
+}

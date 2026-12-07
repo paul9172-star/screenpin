@@ -1,0 +1,340 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { ERROR_COPY, bundleComponent, loadProject, writeFallback } from '@screenproof/bundler';
+import {
+  type Candidate,
+  type Classification,
+  DEFAULT_EXCLUDE,
+  type JsonSchema,
+  UI_EXTENSIONS,
+  canonical,
+  changedFiles,
+  changedRanges,
+  classify,
+  findCandidates,
+  git,
+  isInside,
+  mergeBase,
+  propsSchema,
+  rankCandidates,
+  resolveRef,
+  toPosix,
+  topLevel,
+} from '@screenproof/core';
+import {
+  type CommentComponent,
+  GitHubApiError,
+  commentsApi,
+  renderComment,
+  renderNoUiComment,
+  upsertComment,
+} from '@screenproof/github';
+import { Project, type SourceFile, ts } from 'ts-morph';
+
+export const VERSION = '0.1.0';
+
+export type RunOptions = {
+  root?: string;
+  base?: string;
+  head?: string;
+  pr?: number;
+  repo?: string;
+  comment: boolean;
+  json: boolean;
+  dryRun: boolean;
+  out?: string;
+  max: number;
+  timeoutSec: number;
+  keep: boolean;
+  previewUrl?: string;
+};
+
+export type ManifestComponent = {
+  id: string;
+  file: string;
+  export_name: string;
+  display_name: string;
+  kind: Candidate['kind'];
+  status: 'ready' | 'fallback';
+  classify: Classification['kind'];
+  classify_reason: string;
+  providers: string[];
+  changed_lines: number;
+  file_level: boolean;
+  is_new: boolean;
+  states: string[];
+  props_schema: JsonSchema;
+  bundle: { path: string; bytes: number; ms: number } | null;
+  error: { code: string; message: string } | null;
+  warnings: string[];
+};
+
+export type Manifest = {
+  schema_version: '1.0';
+  tool: { name: '@screenproof/cli'; version: string };
+  generated_at: string;
+  repo_root: string;
+  project_root: string;
+  base_sha: string;
+  head_sha: string;
+  merge_base: string;
+  framework: { react: string | null; next: string | null; tailwind: string | null };
+  components: ManifestComponent[];
+  omitted: { id: string; file: string; changed_lines: number }[];
+  duration_ms: number;
+};
+
+function defaultBase(cwd: string): string {
+  const candidates = [
+    process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : '',
+    'origin/main',
+    'main',
+    'origin/master',
+    'master',
+  ];
+  for (const ref of candidates.filter(Boolean)) {
+    try {
+      resolveRef(ref, cwd);
+      return ref;
+    } catch {}
+  }
+  throw new Error('기준 브랜치를 찾지 못했습니다. --base <sha|branch>로 지정해 주세요.');
+}
+
+function openProject(root: string): Project {
+  const tsconfig = path.join(root, 'tsconfig.json');
+  return fs.existsSync(tsconfig)
+    ? new Project({ tsConfigFilePath: tsconfig, skipAddingFilesFromTsConfig: true })
+    : new Project({ compilerOptions: { jsx: ts.JsxEmit.Preserve, allowJs: true, strict: true } });
+}
+
+const safeId = (id: string) => id.replace(/[^\w.-]+/g, '~');
+const short = (sha: string) => sha.slice(0, 7);
+
+export async function run(o: RunOptions): Promise<number> {
+  const t0 = Date.now();
+  const log = o.json ? (...a: unknown[]) => console.error(...a) : (...a: unknown[]) => console.log(...a);
+  const projectRoot = canonical(o.root ?? process.cwd());
+  const repoTop = topLevel(projectRoot);
+  const base = o.base ?? defaultBase(repoTop);
+  const head = o.head ?? 'HEAD';
+  const baseSha = resolveRef(base, repoTop);
+  const headSha = resolveRef(head, repoTop);
+  const mb = mergeBase(baseSha, headSha, repoTop);
+
+  log(`▸ @screenproof/cli ${VERSION}`);
+  log(`▸ base ${short(baseSha)} → head ${short(headSha)} (merge-base ${short(mb)})`);
+  if (projectRoot !== repoTop) log(`▸ project ${toPosix(path.relative(repoTop, projectRoot))}`);
+
+  const all = changedFiles(mb, headSha, repoTop);
+  const ui = all.filter((f) => {
+    if (f.status === 'D' || !UI_EXTENSIONS.test(f.path)) return false;
+    const abs = path.join(repoTop, f.path);
+    if (!isInside(abs, projectRoot)) return false;
+    const rel = toPosix(path.relative(projectRoot, abs));
+    return !DEFAULT_EXCLUDE.some((re) => re.test(rel));
+  });
+  log(`▸ changed files: ${all.length} (화면 ${ui.length})`);
+
+  const outRoot = path.resolve(o.out ?? path.join(projectRoot, '.pr-artifact'));
+  fs.rmSync(path.join(outRoot, 'components'), { recursive: true, force: true });
+  fs.mkdirSync(outRoot, { recursive: true });
+
+  const ctx = loadProject(projectRoot);
+  const manifest: Manifest = {
+    schema_version: '1.0',
+    tool: { name: '@screenproof/cli', version: VERSION },
+    generated_at: new Date().toISOString(),
+    repo_root: repoTop,
+    project_root: projectRoot,
+    base_sha: baseSha,
+    head_sha: headSha,
+    merge_base: mb,
+    framework: { react: ctx.reactVersion, next: ctx.installed('next'), tailwind: ctx.installed('tailwindcss') },
+    components: [],
+    omitted: [],
+    duration_ms: 0,
+  };
+
+  const repo = o.repo ?? process.env.GITHUB_REPOSITORY;
+  if (!ui.length) {
+    log('▸ UI 변경 없음');
+    manifest.duration_ms = Date.now() - t0;
+    fs.writeFileSync(path.join(outRoot, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    if (o.comment && o.pr && repo) await postComment(o, repo, renderNoUiComment(repo, o.pr, headSha, VERSION), log);
+    if (o.json) process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
+    log(`✔ done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    return 0;
+  }
+
+  const ranges = changedRanges(mb, headSha, repoTop, ui);
+  const project = openProject(projectRoot);
+  const files = new Map<string, { sf: SourceFile; isNew: boolean }>();
+  for (const f of ui) {
+    const abs = path.join(repoTop, f.path);
+    files.set(abs, { sf: project.addSourceFileAtPath(abs), isNew: f.status === 'A' });
+  }
+  project.resolveSourceFileDependencies();
+
+  const found: Candidate[] = [];
+  for (const f of ui) {
+    const abs = path.join(repoTop, f.path);
+    found.push(...findCandidates(files.get(abs)!.sf, ranges.get(f.path) ?? [], { maxPerFile: 3 }));
+  }
+  const { kept, omitted } = rankCandidates(found, o.max);
+  manifest.omitted = omitted.map((c) => ({
+    id: c.id,
+    file: toPosix(path.relative(projectRoot, c.file)),
+    changed_lines: c.changedLines,
+  }));
+  log(`▸ components detected (${kept.length}${omitted.length ? `, ${omitted.length}개 생략` : ''})`);
+
+  for (const [i, c] of kept.entries()) {
+    const entry = files.get(c.file)!;
+    const rel = toPosix(path.relative(projectRoot, c.file));
+    const cls = classify(entry.sf, { root: projectRoot });
+    const outDir = path.join(outRoot, 'components', safeId(c.id));
+    const m: ManifestComponent = {
+      id: c.id,
+      file: rel,
+      export_name: c.exportName,
+      display_name: c.displayName,
+      kind: c.kind,
+      status: 'fallback',
+      classify: cls.kind,
+      classify_reason: cls.reason,
+      providers: cls.providers,
+      changed_lines: c.changedLines,
+      file_level: c.fileLevel,
+      is_new: entry.isNew,
+      states: ['default'],
+      props_schema: propsSchema(c.fn),
+      bundle: null,
+      error: null,
+      warnings: [],
+    };
+    log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
+    log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
+
+    const fallback = (code: string, reason: string) => {
+      m.error = { code, message: reason };
+      writeFallback(outDir, { componentName: c.displayName, file: rel, code, reason, previewUrl: o.previewUrl });
+      m.bundle = { path: toPosix(path.relative(outRoot, path.join(outDir, 'index.html'))), bytes: 0, ms: 0 };
+    };
+
+    if (!ctx.reactVersion) {
+      fallback('E_NOT_REACT', '프로젝트에서 react를 찾지 못했습니다 (v1은 React·Next.js만 지원)');
+      log('     └ fallback: React 프로젝트가 아닙니다');
+    } else if (cls.kind === 'needs_app_shell') {
+      fallback('E_SERVER_ONLY', `${ERROR_COPY.E_SERVER_ONLY} (${cls.reason})`);
+      log('     └ fallback: 폴백 카드');
+    } else {
+      const res = await bundleComponent({ file: c.file, exportName: c.exportName, displayName: c.displayName }, ctx, {
+        outDir,
+        workDir: path.join(outRoot, '.work', safeId(c.id)),
+        timeoutMs: o.timeoutSec * 1000,
+        keepWorkDir: o.keep,
+      });
+      if (res.ok) {
+        m.status = 'ready';
+        m.bundle = { path: toPosix(path.relative(outRoot, res.htmlPath)), bytes: res.bytes, ms: res.ms };
+        m.warnings = res.warnings;
+        log(`     └ bundle ✓ ${(res.bytes / 1024).toFixed(0)} KB · ${(res.ms / 1000).toFixed(1)}s`);
+      } else {
+        fallback(res.code, `${ERROR_COPY[res.code]} ${res.message}`.trim());
+        if (res.code === 'E_SERVER_ONLY') m.classify = 'needs_app_shell';
+        log(`     └ bundle ✗ ${res.code} · ${res.message.slice(0, 120)}`);
+      }
+    }
+    manifest.components.push(m);
+  }
+  if (!o.keep) fs.rmSync(path.join(outRoot, '.work'), { recursive: true, force: true });
+
+  const ready = manifest.components.filter((x) => x.status === 'ready');
+  manifest.duration_ms = Date.now() - t0;
+  fs.writeFileSync(path.join(outRoot, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  log(
+    `▸ bundle ${ready.length}/${manifest.components.length} ok (${(ready.reduce((n, x) => n + (x.bundle?.bytes ?? 0), 0) / 1024).toFixed(0)} KB)`,
+  );
+  log(`▸ artifacts → ${toPosix(path.relative(process.cwd(), outRoot)) || '.'}`);
+
+  if (o.comment || o.dryRun) {
+    const runUrl =
+      process.env.GITHUB_RUN_ID && process.env.GITHUB_REPOSITORY
+        ? `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
+        : undefined;
+    let history: string[] = [];
+    try {
+      history = git(['log', '--format=%H', '-n', '3', headSha], repoTop).trim().split('\n').filter(Boolean);
+    } catch {}
+    const components: CommentComponent[] = manifest.components.map((x) => ({
+      name: x.display_name,
+      file: x.file,
+      change: x.is_new
+        ? '**신규**'
+        : x.file_level
+          ? `파일 변경 ${x.changed_lines}줄`
+          : `렌더 영역 ${x.changed_lines}줄`,
+      status: x.status,
+      reason:
+        x.status === 'fallback'
+          ? x.classify === 'needs_app_shell'
+            ? x.classify_reason
+            : (x.error?.code ?? '')
+          : undefined,
+      link: x.status === 'fallback' && o.previewUrl ? o.previewUrl : undefined,
+      linkLabel: x.status === 'fallback' && o.previewUrl ? 'Preview에서 보기' : undefined,
+    }));
+    const body = renderComment({
+      repo: repo ?? 'local/repo',
+      pr: o.pr ?? 0,
+      headSha,
+      branch: process.env.GITHUB_HEAD_REF,
+      baseBranch: process.env.GITHUB_BASE_REF,
+      durationMs: Date.now() - t0,
+      components,
+      omitted: omitted.length,
+      artifactsUrl: runUrl,
+      history,
+      version: VERSION,
+      issuesUrl: 'https://github.com/screenproof/screenproof/issues',
+    });
+    fs.writeFileSync(path.join(outRoot, 'comment.md'), body);
+    if (o.dryRun)
+      log(
+        `▸ dry-run: 코멘트를 ${toPosix(path.relative(process.cwd(), path.join(outRoot, 'comment.md')))}에 저장했습니다 (게시 안 함)`,
+      );
+    else if (!o.pr || !repo) log('▸ 코멘트 생략: --pr 번호와 저장소(GITHUB_REPOSITORY 또는 --repo)가 필요합니다');
+    else await postComment(o, repo, body, log);
+  }
+
+  if (o.json) process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
+  log(`✔ done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  return 0;
+}
+
+async function postComment(o: RunOptions, repo: string, body: string, log: (...a: unknown[]) => void) {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) {
+    log('▸ 코멘트 생략: GITHUB_TOKEN이 없습니다');
+    return;
+  }
+  try {
+    const res = await upsertComment(commentsApi({ token, repo, pr: o.pr!, apiUrl: process.env.GITHUB_API_URL }), {
+      repo,
+      pr: o.pr!,
+      body,
+    });
+    log(`▸ PR comment ${res.action} (id ${res.id})`);
+  } catch (e) {
+    if (e instanceof GitHubApiError && e.code === 'E_PERMISSION') {
+      // fork PRs get a read-only token; the artifacts are still produced, so don't fail the check
+      log(
+        "▸ E_PERMISSION: PR에 코멘트를 달 권한이 없어요. 워크플로의 'pull-requests: write'를 확인해 주세요. 포크 PR이면 아티팩트만 생성됩니다.",
+      );
+      log(`  ${e.message}`);
+      return;
+    }
+    throw e;
+  }
+}

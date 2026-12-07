@@ -1,0 +1,199 @@
+import { Project, ts } from 'ts-morph';
+import { describe, expect, it } from 'vitest';
+import { classify, findCandidates, propsSchema, rankCandidates } from '../src';
+
+function project(files: Record<string, string>) {
+  const p = new Project({
+    useInMemoryFileSystem: true,
+    compilerOptions: { jsx: ts.JsxEmit.Preserve, strict: true, baseUrl: '/', paths: { '@/*': ['src/*'] } },
+  });
+  for (const [name, text] of Object.entries(files)) p.createSourceFile(name, text);
+  return p;
+}
+
+const CARD = `import { useState } from 'react';
+type Item = { name: string; price: number };
+type Props = { items: Item[]; title: string; onSelect?: (id: string) => void };
+
+export function ProductList({ items, title }: Props) {
+  const [open] = useState(false);
+  return (
+    <section>
+      <h2>{title}</h2>
+      {items.map((i) => <p key={i.name}>{i.name}</p>)}
+    </section>
+  );
+}
+
+export const formatPrice = (n: number) => n.toLocaleString();
+
+export default function Badge({ count }: { count: number }) {
+  return <span>{count}</span>;
+}
+`;
+
+describe('findCandidates', () => {
+  it('picks only the component that contains a one-line body change', () => {
+    const sf = project({ '/src/cards/ProductList.tsx': CARD }).getSourceFileOrThrow('/src/cards/ProductList.tsx');
+    const found = findCandidates(sf, [{ start: 10, end: 10 }]);
+    expect(found.map((c) => c.displayName)).toEqual(['ProductList']);
+    expect(found[0]!.id).toBe('cards/ProductList');
+    expect(found[0]!.fileLevel).toBe(false);
+  });
+
+  it('treats an import-only change as a change to every exported component', () => {
+    const sf = project({ '/src/cards/ProductList.tsx': CARD }).getSourceFileOrThrow('/src/cards/ProductList.tsx');
+    const found = findCandidates(sf, [{ start: 1, end: 1 }]);
+    expect(found.map((c) => c.displayName).sort()).toEqual(['Badge', 'ProductList']);
+    expect(found.every((c) => c.fileLevel)).toBe(true);
+  });
+
+  it('ignores exported non-component functions', () => {
+    const sf = project({ '/src/cards/ProductList.tsx': CARD }).getSourceFileOrThrow('/src/cards/ProductList.tsx');
+    expect(
+      findCandidates(sf, [{ start: 15, end: 15 }])
+        .map((c) => c.displayName)
+        .sort(),
+    ).toEqual(['Badge', 'ProductList']);
+  });
+
+  it('unwraps memo and forwardRef', () => {
+    const src = `import { memo, forwardRef } from 'react';
+export const Input = forwardRef<HTMLInputElement, { label: string }>(function Input({ label }, ref) {
+  return <label>{label}<input ref={ref} /></label>;
+});
+const Row = ({ title }: { title: string }) => <li>{title}</li>;
+export default memo(Row);
+`;
+    const sf = project({ '/src/form/Input.tsx': src }).getSourceFileOrThrow('/src/form/Input.tsx');
+    const found = findCandidates(sf, [{ start: 1, end: 6 }], { maxPerFile: 5 });
+    const byName = Object.fromEntries(found.map((c) => [c.exportName, c]));
+    expect(byName.Input!.kind).toBe('forwardRef');
+    expect(byName.default!.kind).toBe('memo');
+    expect(byName.default!.displayName).toBe('Row');
+  });
+
+  it('respects the per-file cap, most-changed first', () => {
+    const src = ['A', 'B', 'C', 'D'].map((n) => `export function ${n}() {\n  return <div>${n}</div>;\n}`).join('\n');
+    const sf = project({ '/src/x/Many.tsx': src }).getSourceFileOrThrow('/src/x/Many.tsx');
+    const found = findCandidates(sf, [{ start: 1, end: 12 }], { maxPerFile: 3 });
+    expect(found).toHaveLength(3);
+  });
+
+  it('ranks across files and keeps ids unique', () => {
+    const p = project({
+      '/src/a/Card.tsx': 'export function Card() {\n  return <div/>;\n}\n',
+      '/src/b/Card.tsx': 'export function Card() {\n  return <div/>;\n}\n',
+    });
+    const a = findCandidates(p.getSourceFileOrThrow('/src/a/Card.tsx'), [{ start: 1, end: 3 }]);
+    const b = findCandidates(p.getSourceFileOrThrow('/src/b/Card.tsx'), [{ start: 2, end: 2 }]);
+    const { kept } = rankCandidates([...a, ...b], 12);
+    expect(new Set(kept.map((c) => c.id)).size).toBe(2);
+  });
+});
+
+describe('propsSchema', () => {
+  it('serialises arrays, strings, optional handlers and nested objects', () => {
+    const sf = project({ '/src/cards/ProductList.tsx': CARD }).getSourceFileOrThrow('/src/cards/ProductList.tsx');
+    const [c] = findCandidates(sf, [{ start: 10, end: 10 }]);
+    expect(propsSchema(c!.fn)).toEqual({
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { name: { type: 'string' }, price: { type: 'number' } },
+            required: ['name', 'price'],
+          },
+        },
+        title: { type: 'string' },
+        onSelect: { 'x-artifact': 'handler' },
+      },
+      required: ['items', 'title'],
+    });
+  });
+
+  it('handles enums, nullable strings, booleans, dates, records and ReactNode', () => {
+    const src = `type ReactNode = string | number | null;
+type Props = {
+  size: 'sm' | 'md';
+  note: string | null;
+  open?: boolean;
+  at: Date;
+  meta: Record<string, number>;
+  children: ReactNode;
+  data: any;
+};
+export function Box(p: Props) { return <div /> }
+`;
+    const sf = project({ '/src/x/Box.tsx': src }).getSourceFileOrThrow('/src/x/Box.tsx');
+    const [c] = findCandidates(sf, [{ start: 11, end: 11 }]);
+    const s = propsSchema(c!.fn);
+    expect(s.properties).toEqual({
+      size: { enum: ['sm', 'md'] },
+      note: { type: ['string', 'null'] },
+      open: { type: 'boolean' },
+      at: { type: 'string', format: 'date-time' },
+      meta: { type: 'object', additionalProperties: { type: 'number' } },
+      children: { type: 'string', 'x-artifact': 'richtext' },
+      data: { 'x-artifact': 'unknown' },
+    });
+    expect(s.required).toEqual(['size', 'note', 'at', 'meta', 'children', 'data']);
+  });
+
+  it('returns an empty object schema for a component without props', () => {
+    const sf = project({ '/src/x/E.tsx': 'export function E() { return <hr/> }' }).getSourceFileOrThrow('/src/x/E.tsx');
+    const [c] = findCandidates(sf, [{ start: 1, end: 1 }]);
+    expect(propsSchema(c!.fn)).toEqual({ type: 'object', properties: {} });
+  });
+});
+
+describe('classify', () => {
+  it('marks server-only imports as needs_app_shell', () => {
+    const sf = project({
+      '/src/p.tsx': "import 'server-only';\nexport function P() { return <p/> }",
+    }).getSourceFileOrThrow('/src/p.tsx');
+    expect(classify(sf)).toMatchObject({ kind: 'needs_app_shell', reason: 'server-only import' });
+  });
+
+  it('marks async components as needs_app_shell', () => {
+    const sf = project({ '/src/p.tsx': 'export default async function Page() { return <p/> }' }).getSourceFileOrThrow(
+      '/src/p.tsx',
+    );
+    expect(classify(sf).kind).toBe('needs_app_shell');
+  });
+
+  it('follows local imports to find indirect server code', () => {
+    const p = project({
+      '/src/lib/sites.ts': "import { readFileSync } from 'fs';\nexport const sites = () => readFileSync('x', 'utf8');",
+      '/src/lib/index.ts':
+        "export { sites } from './sites';\nimport { sites } from './sites';\nexport const all = sites;",
+      '/src/SitesPage.tsx':
+        "import { all } from '@/lib/index';\nexport function SitesPage() { return <p>{String(all)}</p> }",
+    });
+    expect(classify(p.getSourceFileOrThrow('/src/SitesPage.tsx'), { root: '/' })).toMatchObject({
+      kind: 'needs_app_shell',
+      reason: '간접: src/lib/sites.ts (Node API import)',
+    });
+  });
+
+  it('lists the providers a component needs', () => {
+    const src = `import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useCartStore } from '@/stores/cart';
+export function C() { useQuery({ queryKey: ['x'] }); useRouter(); return <p/> }`;
+    const p = project({ '/src/stores/cart.ts': 'export const useCartStore = () => 1;', '/src/C.tsx': src });
+    expect(classify(p.getSourceFileOrThrow('/src/C.tsx'))).toMatchObject({
+      kind: 'needs_mock',
+      providers: ['query', 'router'],
+    });
+  });
+
+  it('calls a plain component isolatable', () => {
+    const sf = project({ '/src/B.tsx': 'export function B() { return <b/> }' }).getSourceFileOrThrow('/src/B.tsx');
+    expect(classify(sf).kind).toBe('isolatable');
+  });
+});

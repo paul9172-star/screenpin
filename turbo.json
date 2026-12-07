@@ -1,0 +1,7 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "test": { "dependsOn": ["^typecheck"], "outputs": [] },
+    "typecheck": { "outputs": [] }
+  }
+}

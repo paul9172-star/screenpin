@@ -1,0 +1,10 @@
+node_modules/
+.turbo/
+dist/
+.next/
+.pr-artifact/
+.pr-artifact-spike/
+spike-report-*/
+*.log
+.DS_Store
+.env*

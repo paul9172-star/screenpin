@@ -1,0 +1,25 @@
+{
+  "name": "screenproof",
+  "private": true,
+  "description": "PR이 열리면 바뀐 화면 컴포넌트만 상태별로 렌더해 리뷰 링크를 다는 봇 (가칭)",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@9.15.4",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "sp": "tsx cli/src/index.ts",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "check": "pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@types/node": "22.10.2",
+    "tsx": "4.19.2",
+    "turbo": "2.3.3",
+    "typescript": "5.6.3",
+    "vitest": "2.1.8"
+  }
+}

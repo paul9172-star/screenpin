@@ -1,0 +1,30 @@
+name: 렌더 실패 제보
+description: 컴포넌트가 격리 렌더되지 않거나 화면이 깨질 때
+labels: [render-failure]
+body:
+  - type: input
+    id: repo
+    attributes:
+      label: 레포 URL 또는 최소 재현 링크
+    validations:
+      required: true
+  - type: input
+    id: component
+    attributes:
+      label: 컴포넌트 파일 경로
+      placeholder: src/features/checkout/CheckoutSummary.tsx
+    validations:
+      required: true
+  - type: textarea
+    id: manifest
+    attributes:
+      label: manifest.json의 해당 항목 또는 CLI 로그
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: 환경
+      description: "`screenproof doctor` 출력"
+      render: text
