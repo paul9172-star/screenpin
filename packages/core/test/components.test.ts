@@ -149,6 +149,60 @@ export function Box(p: Props) { return <div /> }
     const [c] = findCandidates(sf, [{ start: 1, end: 1 }]);
     expect(propsSchema(c!.fn)).toEqual({ type: 'object', properties: {} });
   });
+
+  it('drops inherited React DOM *Attributes props while keeping user-defined and redeclared props', () => {
+    const reactDts = `
+export type ReactNode = string | number | null;
+export type PropsWithChildren<P = unknown> = P & { children?: ReactNode };
+export interface CSSProperties { color?: string; display?: string; }
+export interface DOMAttributes<T> {
+  children?: ReactNode;
+  dangerouslySetInnerHTML?: { __html: string };
+}
+export interface HTMLAttributes<T> extends DOMAttributes<T> {
+  className?: string;
+  style?: CSSProperties;
+}
+export interface ButtonHTMLAttributes<T> extends HTMLAttributes<T> {
+  disabled?: boolean;
+  type?: 'button' | 'submit';
+}
+export interface InputHTMLAttributes<T> extends HTMLAttributes<T> {
+  placeholder?: string;
+}
+`;
+    const uiSrc = `import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, PropsWithChildren, ReactNode } from '../types/react';
+export function Button({ variant = 'secondary', ...props }: ButtonHTMLAttributes<unknown> & { variant?: 'primary' | 'secondary' }) {
+  return <button {...props}>{variant}</button>;
+}
+export function Field(props: InputHTMLAttributes<unknown>) {
+  return <input {...props} />;
+}
+export function CustomButton({ children, style, ...props }: ButtonHTMLAttributes<unknown> & { children: ReactNode; style?: CSSProperties }) {
+  return <button style={style} {...props}>{children}</button>;
+}
+export function Card({ title, children }: PropsWithChildren<{ title: string }>) {
+  return <section><h2>{title}</h2>{children}</section>;
+}
+`;
+    const p = project({
+      '/types/react.d.ts': reactDts,
+      '/src/ui.tsx': uiSrc,
+    });
+    const sf = p.getSourceFileOrThrow('/src/ui.tsx');
+    const found = findCandidates(sf, [{ start: 1, end: 15 }], { maxPerFile: 10 });
+    const byName = Object.fromEntries(found.map((c) => [c.displayName, propsSchema(c.fn)]));
+
+    // Button: 커스텀 variant만 남고 DOM 속성(dangerouslySetInnerHTML, children, className, style)은 제외
+    expect(Object.keys(byName.Button!.properties ?? {})).toEqual(['variant']);
+    // Field: 순수 InputHTMLAttributes만 상속하면 빈 properties (void element에 children 주입 방지)
+    expect(Object.keys(byName.Field!.properties ?? {})).toEqual([]);
+    // CustomButton: 사용자가 직접 선언한 children·style은 유지하되 CSSProperties는 unknown으로 축약
+    expect(Object.keys(byName.CustomButton!.properties ?? {}).sort()).toEqual(['children', 'style']);
+    expect(byName.CustomButton!.properties!.style).toEqual({ 'x-artifact': 'unknown' });
+    // Card: PropsWithChildren의 children은 정상 유지
+    expect(Object.keys(byName.Card!.properties ?? {}).sort()).toEqual(['children', 'title']);
+  });
 });
 
 describe('classify', () => {

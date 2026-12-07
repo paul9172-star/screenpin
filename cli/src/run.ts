@@ -211,74 +211,82 @@ export async function run(o: RunOptions): Promise<number> {
   }));
   log(`▸ components detected (${kept.length}${omitted.length ? `, ${omitted.length}개 생략` : ''})`);
 
-  for (const [i, c] of kept.entries()) {
-    const entry = files.get(c.file)!;
-    const rel = toPosix(path.relative(projectRoot, c.file));
-    const cls = classify(entry.sf, { root: projectRoot });
-    const outDir = path.join(outRoot, 'components', safeId(c.id));
-    const m: ManifestComponent = {
-      id: c.id,
-      file: rel,
-      export_name: c.exportName,
-      display_name: c.displayName,
-      kind: c.kind,
-      status: 'fallback',
-      classify: cls.kind,
-      classify_reason: cls.reason,
-      providers: cls.providers,
-      changed_lines: c.changedLines,
-      file_level: c.fileLevel,
-      is_new: entry.isNew,
-      states: [...UI_STATES],
-      state_coverage: [],
-      props_schema: propsSchema(c.fn),
-      bundle: null,
-      error: null,
-      warnings: [],
-      render: { checked: false, states: [] },
-    };
-    log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
-    log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
-    const states = generateStates(m.props_schema, cls.providers);
-    m.state_coverage = states.coverage;
+  // workDir은 Vite가 대상 프로젝트의 node_modules를 해석할 수 있도록 항상 projectRoot 내부에 위치해야 함
+  const workRoot = isInside(outRoot, projectRoot)
+    ? path.join(outRoot, '.work')
+    : path.join(projectRoot, `.screenproof-work-${process.pid}`);
 
-    const fallback = (code: string, reason: string) => {
-      m.error = { code, message: reason };
-      writeFallback(outDir, { componentName: c.displayName, file: rel, code, reason, previewUrl: o.previewUrl });
-      m.bundle = { path: toPosix(path.relative(outRoot, path.join(outDir, 'index.html'))), bytes: 0, ms: 0 };
-    };
+  try {
+    for (const [i, c] of kept.entries()) {
+      const entry = files.get(c.file)!;
+      const rel = toPosix(path.relative(projectRoot, c.file));
+      const cls = classify(entry.sf, { root: projectRoot });
+      const outDir = path.join(outRoot, 'components', safeId(c.id));
+      const m: ManifestComponent = {
+        id: c.id,
+        file: rel,
+        export_name: c.exportName,
+        display_name: c.displayName,
+        kind: c.kind,
+        status: 'fallback',
+        classify: cls.kind,
+        classify_reason: cls.reason,
+        providers: cls.providers,
+        changed_lines: c.changedLines,
+        file_level: c.fileLevel,
+        is_new: entry.isNew,
+        states: [...UI_STATES],
+        state_coverage: [],
+        props_schema: propsSchema(c.fn),
+        bundle: null,
+        error: null,
+        warnings: [],
+        render: { checked: false, states: [] },
+      };
+      log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
+      log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
+      const states = generateStates(m.props_schema, cls.providers);
+      m.state_coverage = states.coverage;
 
-    if (!ctx.reactVersion) {
-      fallback('E_NOT_REACT', '프로젝트에서 react를 찾지 못했습니다 (v1은 React·Next.js만 지원)');
-      log('     └ fallback: React 프로젝트가 아닙니다');
-    } else if (cls.kind === 'needs_app_shell') {
-      fallback('E_SERVER_ONLY', `${ERROR_COPY.E_SERVER_ONLY} (${cls.reason})`);
-      log('     └ fallback: 폴백 카드');
-    } else {
-      const res = await bundleComponent({ file: c.file, exportName: c.exportName, displayName: c.displayName }, ctx, {
-        outDir,
-        workDir: path.join(outRoot, '.work', safeId(c.id)),
-        timeoutMs: o.timeoutSec * 1000,
-        keepWorkDir: o.keep,
-        states,
-      });
-      if (res.ok) {
-        m.status = 'ready';
-        m.bundle = { path: toPosix(path.relative(outRoot, res.htmlPath)), bytes: res.bytes, ms: res.ms };
-        m.warnings = res.warnings;
-        const cov = states.coverage.map((x) => `${x.state} ${x.effective ? '✓' : '✗'}`).join(' ');
-        log(`     ├ states: ${cov}`);
-        log(`     └ bundle ✓ ${(res.bytes / 1024).toFixed(0)} KB · ${(res.ms / 1000).toFixed(1)}s`);
+      const fallback = (code: string, reason: string) => {
+        m.error = { code, message: reason };
+        writeFallback(outDir, { componentName: c.displayName, file: rel, code, reason, previewUrl: o.previewUrl });
+        m.bundle = { path: toPosix(path.relative(outRoot, path.join(outDir, 'index.html'))), bytes: 0, ms: 0 };
+      };
+
+      if (!ctx.reactVersion) {
+        fallback('E_NOT_REACT', '프로젝트에서 react를 찾지 못했습니다 (v1은 React·Next.js만 지원)');
+        log('     └ fallback: React 프로젝트가 아닙니다');
+      } else if (cls.kind === 'needs_app_shell') {
+        fallback('E_SERVER_ONLY', `${ERROR_COPY.E_SERVER_ONLY} (${cls.reason})`);
+        log('     └ fallback: 폴백 카드');
       } else {
-        fallback(res.code, `${ERROR_COPY[res.code]} ${res.message}`.trim());
-        if (res.code === 'E_SERVER_ONLY') m.classify = 'needs_app_shell';
-        log(`     └ bundle ✗ ${res.code} · ${res.message.slice(0, 120)}`);
+        const res = await bundleComponent({ file: c.file, exportName: c.exportName, displayName: c.displayName }, ctx, {
+          outDir,
+          workDir: path.join(workRoot, safeId(c.id)),
+          timeoutMs: o.timeoutSec * 1000,
+          keepWorkDir: o.keep,
+          states,
+        });
+        if (res.ok) {
+          m.status = 'ready';
+          m.bundle = { path: toPosix(path.relative(outRoot, res.htmlPath)), bytes: res.bytes, ms: res.ms };
+          m.warnings = res.warnings;
+          const cov = states.coverage.map((x) => `${x.state} ${x.effective ? '✓' : '✗'}`).join(' ');
+          log(`     ├ states: ${cov}`);
+          log(`     └ bundle ✓ ${(res.bytes / 1024).toFixed(0)} KB · ${(res.ms / 1000).toFixed(1)}s`);
+        } else {
+          fallback(res.code, `${ERROR_COPY[res.code]} ${res.message}`.trim());
+          if (res.code === 'E_SERVER_ONLY') m.classify = 'needs_app_shell';
+          log(`     └ bundle ✗ ${res.code} · ${res.message.slice(0, 120)}`);
+        }
       }
+      manifest.components.push(m);
+      ruleInputs.set(m.id, { c, sf: entry.sf, providers: cls.providers });
     }
-    manifest.components.push(m);
-    ruleInputs.set(m.id, { c, sf: entry.sf, providers: cls.providers });
+  } finally {
+    if (!o.keep) fs.rmSync(workRoot, { recursive: true, force: true });
   }
-  if (!o.keep) fs.rmSync(path.join(outRoot, '.work'), { recursive: true, force: true });
 
   // Render check: open each bundle once and step through the states (spec FR-04 acceptance)
   let renderNote = { checked: false, text: '--no-render' };

@@ -33,6 +33,8 @@ const ERROR_FLAG_KEY = /^(is)?(error|errored|failed|invalid)$/i;
 const ERROR_TEXT_KEY = /^(error|errorMessage|errorMsg|errorText)$/i;
 const DISABLED_KEY = /^(is)?(disabled|readOnly|hidden)$/i;
 const COUNT_KEY = /(count|total|length|size|qty|quantity)$/i;
+// React 예약·충돌 속성: children과 동시 주입 시 React #61, void 요소에서 #137 유발하므로 항상 생략
+const SKIP_MOCK_KEY = /^(dangerouslySetInnerHTML|ref|key|suppressContentEditableWarning|suppressHydrationWarning)$/;
 
 type Hint = { value: string | number; long?: string | number };
 
@@ -115,7 +117,7 @@ function firstType(schema: JsonSchema): string | undefined {
  * Returns `undefined` to omit a prop (the component's own default applies).
  */
 export function mockValue(schema: JsonSchema, state: UiState, key = '', depth = 0, index = 0): unknown {
-  if (depth > 6) return undefined;
+  if (depth > 6 || SKIP_MOCK_KEY.test(key)) return undefined;
   if (schema['x-artifact'] === 'handler') return FN_MARKER;
   if (schema['x-artifact'] === 'unknown') {
     if (state === 'error' && ERROR_TEXT_KEY.test(key)) return { message: ERROR_MESSAGE };

@@ -1,4 +1,4 @@
-import { Node as N, type Node, type Type } from 'ts-morph';
+import { Node as N, type Node, type Symbol as TsSymbol, type Type } from 'ts-morph';
 
 export type JsonSchema = {
   type?: string | string[];
@@ -15,9 +15,27 @@ export type JsonSchema = {
 
 const MAX_DEPTH = 6;
 const REACT_NODE = /\b(ReactNode|ReactElement|ReactChild|ReactPortal|JSX\.Element)\b/;
+// React 내장 DOM/ARIA/HTML/SVG 속성 인터페이스에서 상속된 props는 Mock·스키마 오염을 막기 위해 제외
+const REACT_DOM_ATTR_INTERFACE = /^(?:.*HTML|.*SVG|DOM|Aria|Ref|Class|AllHTML)?Attributes$/;
+const EXTERNAL_REACT_TYPES = /(?:^|\/)(?:@types\/react(?:-dom)?|csstype)\//;
 
 function aliasName(t: Type): string {
   return t.getAliasSymbol()?.getName() ?? t.getSymbol()?.getName() ?? '';
+}
+
+/**
+ * 프로퍼티의 모든 선언이 React 내장 DOM 속성 인터페이스(.d.ts)에서 온 경우 true.
+ * 사용자가 컴포넌트 props에 직접 선언·재선언한 속성은 하나 이상 사용자 파일에 선언되므로 유지된다.
+ */
+function isBuiltinReactDomProp(prop: TsSymbol): boolean {
+  const decls = prop.getDeclarations();
+  if (!decls.length) return false;
+  return decls.every((d) => {
+    const file = d.getSourceFile().getFilePath();
+    if (!file.endsWith('.d.ts') && !EXTERNAL_REACT_TYPES.test(file)) return false;
+    const parent = d.getParent();
+    return Boolean(parent && N.isInterfaceDeclaration(parent) && REACT_DOM_ATTR_INTERFACE.test(parent.getName()));
+  });
 }
 
 /**
@@ -36,8 +54,9 @@ function convert(type: Type, at: Node, depth: number): JsonSchema {
   if (depth > MAX_DEPTH) return { type: 'object', 'x-depth-cut': true };
   if (type.isAny() || type.isUnknown()) return { 'x-artifact': 'unknown' };
 
-  // ReactNode is itself a union, so check it before unions
-  if (REACT_NODE.test(aliasName(type)) || REACT_NODE.test(type.getText(at)))
+  // ReactNode is itself a union, so check it before unions (객체/교차 타입 리터럴 내부 프로퍼티의 ReactNode 언급은 제외)
+  const text = type.getText(at);
+  if (REACT_NODE.test(aliasName(type)) || (!/[{}]/.test(text) && REACT_NODE.test(text)))
     return { type: 'string', 'x-artifact': 'richtext' };
   if (type.isBoolean() || type.isBooleanLiteral()) return { type: 'boolean' };
   if (type.isString()) return { type: 'string' };
@@ -71,6 +90,8 @@ function convert(type: Type, at: Node, depth: number): JsonSchema {
   if (type.isTuple())
     return { type: 'array', items: { anyOf: type.getTupleElements().map((t) => convert(t, at, depth + 1)) } };
   if (aliasName(type) === 'Date') return { type: 'string', format: 'date-time' };
+  // CSSProperties는 수백 개 CSS 키를 펼쳐 번들 크기와 스타일을 망가뜨리므로 unknown으로 축약
+  if (aliasName(type) === 'CSSProperties') return { 'x-artifact': 'unknown' };
   if (type.getCallSignatures().length && !type.getProperties().length) return { 'x-artifact': 'handler' };
 
   const index = type.getStringIndexType();
@@ -82,7 +103,7 @@ function convert(type: Type, at: Node, depth: number): JsonSchema {
     const required: string[] = [];
     for (const p of type.getProperties()) {
       const key = p.getName();
-      if (key.startsWith('__')) continue;
+      if (key.startsWith('__') || isBuiltinReactDomProp(p)) continue;
       const pType = p.getTypeAtLocation(at);
       const optional = p.isOptional();
       properties[key] = convert(optional ? pType.getNonNullableType() : pType, at, depth + 1);
