@@ -4,7 +4,9 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
@@ -12,6 +14,7 @@
   "dependencies": {
     "@screenproof/core": "workspace:*",
     "@vitejs/plugin-react": "4.3.4",
+    "playwright-core": "1.65.1",
     "vite": "5.4.11",
     "vite-plugin-singlefile": "2.0.3"
   }

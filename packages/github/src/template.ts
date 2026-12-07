@@ -11,6 +11,8 @@ export type CommentComponent = {
   reason?: string;
   /** per-state coverage for rendered components (absent for fallbacks) */
   states?: { state: string; effective: boolean }[];
+  /** headless render result; absent or checked=false when no browser ran */
+  render?: { checked: boolean; failed: string[]; blank: string[] };
   /** viewer or preview link; absent in OSS mode */
   link?: string;
   linkLabel?: string;
@@ -37,6 +39,8 @@ export type CommentInput = {
   /** where to get the artifacts when there is no hosted viewer, e.g. the workflow run page */
   artifactsUrl?: string;
   history?: string[];
+  /** e.g. "Chrome 131.0" when render checks ran, or the reason they were skipped */
+  renderNote?: { checked: boolean; text: string };
   version: string;
   issuesUrl?: string;
 };
@@ -49,6 +53,14 @@ const STATE_KO: Record<string, string> = {
   error: '에러',
   longText: '긴 글',
 };
+
+function renderCell(r?: { checked: boolean; failed: string[]; blank: string[] }): string {
+  if (!r?.checked) return '✅ 번들 생성 (렌더 미확인)';
+  const ko = (list: string[]) => list.map((s) => STATE_KO[s] ?? s).join('·');
+  if (r.failed.length) return `❌ 렌더 오류 (${ko(r.failed)})`;
+  if (r.blank.length) return `✅ 렌더됨 (빈 화면: ${ko(r.blank)})`;
+  return '✅ 렌더됨';
+}
 
 function stateCell(states?: { state: string; effective: boolean }[]): string {
   if (!states?.length) return '—';
@@ -82,7 +94,7 @@ export function renderComment(c: CommentInput): string {
 
   const rows = c.components.map((x, i) => {
     const status =
-      x.status === 'ready' ? '✅ 번들 생성' : `🚫 격리 실패 → 폴백${x.reason ? ` (${esc(x.reason)})` : ''}`;
+      x.status === 'ready' ? renderCell(x.render) : `🚫 격리 실패 → 폴백${x.reason ? ` (${esc(x.reason)})` : ''}`;
     const link = x.link ? `[${x.linkLabel ?? '검수하기'}](${x.link})` : x.status === 'ready' ? '`.pr-artifact/`' : '—';
     return `| ${i + 1} | \`${esc(x.name)}\` | ${esc(x.change)} | ${status} | ${stateCell(x.states)} | ${link} |`;
   });
@@ -93,7 +105,7 @@ export function renderComment(c: CommentInput): string {
     '',
     ref,
     '',
-    '| # | 컴포넌트 | 변경 내용 | 번들 | 상태 커버리지 | 미리보기 |',
+    '| # | 컴포넌트 | 변경 내용 | 렌더 | 상태 커버리지 | 미리보기 |',
     '|---|---|---|---|---|---|',
     ...rows,
   ];
@@ -115,8 +127,13 @@ export function renderComment(c: CommentInput): string {
   const details = [
     `- 번들 ${ready}개 · 폴백 ${fallback}개`,
     '- 상태: `default` `loading` `empty` `error` `longText` (props 타입 기반 Mock, 고정 시각 2026-12-07T10:00+09:00)',
-    '- "번들 생성"은 빌드 성공을 뜻해요. 브라우저 렌더 확인은 다음 단계에서 추가됩니다.',
   ];
+  if (c.renderNote?.checked)
+    details.push(`- 렌더 확인: ${esc(c.renderNote.text)}에서 상태 5개를 차례로 열어 확인 (외부 네트워크 차단)`);
+  else
+    details.push(`- 렌더 확인 생략: ${esc(c.renderNote?.text ?? '브라우저 없음')} — "번들 생성"은 빌드 성공만 뜻해요`);
+  for (const x of c.components.filter((y) => y.render?.failed.length))
+    details.push(`- 렌더 오류: \`${esc(x.name)}\` — ${x.render!.failed.map((s) => STATE_KO[s] ?? s).join('·')} 상태`);
   if (c.history?.length)
     details.push(
       `- 커밋 이력: ${c.history.map((s, i) => `\`${s.slice(0, 7)}\`${i === 0 ? '(현재)' : ''}`).join(' · ')}`,

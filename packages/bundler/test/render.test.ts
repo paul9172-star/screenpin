@@ -1,0 +1,63 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type RenderBrowser, openBrowser, renderStates } from '../src';
+
+/**
+ * A stand-in for a built bundle that speaks the harness protocol:
+ * default renders, empty renders nothing, error throws, longText logs an uncaught error but renders.
+ */
+const FAKE_BUNDLE = `<!DOCTYPE html><html><body><div id="root"><div id="artifact-root"></div></div><script>
+const root = document.getElementById('artifact-root');
+function show(s) {
+  if (s === 'error') { root.innerHTML = ''; window.__ARTIFACT__ = { status: 'error', state: s, message: 'Cannot read properties of undefined (reading items)' }; return; }
+  root.innerHTML = s === 'empty' ? '' : '<p>' + s + '</p>';
+  if (s === 'longText') setTimeout(() => { throw new Error('late failure'); });
+  window.__ARTIFACT__ = { status: 'mounted', state: s };
+}
+window.__SP_SET_STATE__ = show;
+fetch('https://example.com/should-be-blocked').catch(() => {});
+show('default');
+</script></body></html>`;
+
+let rb: RenderBrowser | null = null;
+let skip = '';
+
+beforeAll(async () => {
+  const r = await openBrowser();
+  if ('error' in r) skip = r.error;
+  else rb = r;
+}, 30_000);
+
+afterAll(async () => {
+  await rb?.browser.close();
+});
+
+describe('renderStates', () => {
+  it('reports ok, blank and error per state and takes screenshots', async (ctx) => {
+    if (!rb) {
+      console.warn(`render test skipped: ${skip}`);
+      ctx.skip();
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-render-'));
+    const html = path.join(dir, 'index.html');
+    fs.writeFileSync(html, FAKE_BUNDLE);
+    const res = await renderStates(rb, html, ['default', 'empty', 'error', 'longText'], {
+      screenshotDir: path.join(dir, 'shots'),
+      artifactRoot: dir,
+      settleMs: 150,
+    });
+    expect(res.map((r) => [r.state, r.status])).toEqual([
+      ['default', 'ok'],
+      ['empty', 'blank'],
+      ['error', 'error'],
+      ['longText', 'ok'],
+    ]);
+    expect(res[2]!.message).toContain('Cannot read properties');
+    expect(res[3]!.message).toContain('late failure');
+    expect(res[0]!.screenshot).toBe('shots/default.png');
+    expect(fs.existsSync(path.join(dir, 'shots/error.png'))).toBe(true);
+  }, 60_000);
+});
