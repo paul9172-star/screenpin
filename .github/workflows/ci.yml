@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]  # macOS는 공개 전환 후 다시 추가 (비공개 레포는 10배 차감)
         node: [20, 22]
     runs-on: ${{ matrix.os }}
     steps:
