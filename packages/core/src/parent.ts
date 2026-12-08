@@ -1,0 +1,65 @@
+import type { SourceFile } from 'ts-morph';
+
+/**
+ * "`PopoverTrigger` must be used within `Popover`", "useSidebar must be used within a SidebarProvider." …
+ * Compound-component pieces (shadcn, Radix, ai-elements) throw this when rendered alone. Returns the parent name.
+ */
+export function parentFromError(message: string | undefined): string | null {
+  if (!message) return null;
+  const m = /must be (?:used|rendered|wrapped) (?:with)?in(?:side)? (?:an? |the |<)?`?<?([A-Z][\w.]*)/.exec(message);
+  return m ? m[1]!.replace(/\.$/, '') : null;
+}
+
+/** Where to import a parent from: an absolute file of the project or a package specifier. */
+export type ParentRef = { name: string; exportName: string; from: string };
+
+function variants(name: string): string[] {
+  const base = name.replace(/(Provider|Root|Context)$/, '');
+  return [...new Set([name, `${base}Provider`, base, `${base}Root`])];
+}
+
+/**
+ * Find the parent a compound piece needs, looking where it most likely lives:
+ * the component's own named imports, its own file, then local modules up to `depth` imports away.
+ */
+export function findParent(sf: SourceFile, name: string, depth = 2): ParentRef | null {
+  // try the exact name everywhere before falling back to variants: a file importing `Sidebar` still needs `SidebarProvider`
+  for (const want of variants(name)) {
+    const hit = fromImports(sf, want) ?? fromGraph(sf, want, depth);
+    if (hit) return { name, exportName: want, from: hit };
+  }
+  return null;
+}
+
+function fromImports(sf: SourceFile, want: string): string | null {
+  for (const imp of sf.getImportDeclarations()) {
+    if (imp.isTypeOnly()) continue;
+    for (const ni of imp.getNamedImports()) {
+      if (ni.isTypeOnly() || ni.getName() !== want) continue;
+      const local = imp.getModuleSpecifierSourceFile();
+      return local && !local.getFilePath().includes('/node_modules/')
+        ? local.getFilePath()
+        : imp.getModuleSpecifierValue();
+    }
+  }
+  return null;
+}
+
+function fromGraph(sf: SourceFile, want: string, depth: number): string | null {
+  const seen = new Set<string>();
+  let frontier: SourceFile[] = [sf];
+  for (let d = 0; d <= depth && frontier.length; d++) {
+    const next: SourceFile[] = [];
+    for (const f of frontier) {
+      if (seen.has(f.getFilePath())) continue;
+      seen.add(f.getFilePath());
+      if (f.getExportedDeclarations().has(want)) return f.getFilePath();
+      for (const imp of f.getImportDeclarations()) {
+        const t = imp.getModuleSpecifierSourceFile();
+        if (t && !t.isDeclarationFile() && !t.getFilePath().includes('/node_modules/')) next.push(t);
+      }
+    }
+    frontier = next;
+  }
+  return null;
+}

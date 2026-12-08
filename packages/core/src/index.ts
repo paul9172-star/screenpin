@@ -3,6 +3,7 @@ export * from './components';
 export * from './diff';
 export * from './git';
 export * from './mock';
+export * from './parent';
 export * from './paths';
 export * from './rules';
 export * from './schema';

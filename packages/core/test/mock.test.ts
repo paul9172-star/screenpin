@@ -163,3 +163,10 @@ describe('format-sensitive strings', () => {
     expect(mockValue({ type: 'string' }, 'default', 'locale')).toBe('ko-KR');
   });
 });
+
+describe('element-swapping props', () => {
+  it('leaves render, as and component unset', () => {
+    for (const key of ['render', 'as', 'component'])
+      expect(mockValue({ type: 'string', 'x-artifact': 'richtext' }, 'default', key)).toBeUndefined();
+  });
+});

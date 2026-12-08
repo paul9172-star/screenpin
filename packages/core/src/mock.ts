@@ -34,7 +34,9 @@ const ERROR_TEXT_KEY = /^(error|errorMessage|errorMsg|errorText)$/i;
 const DISABLED_KEY = /^(is)?(disabled|readOnly|hidden)$/i;
 const COUNT_KEY = /(count|total|length|size|qty|quantity)$/i;
 // React 예약·충돌 속성: children과 동시 주입 시 React #61, void 요소에서 #137 유발하므로 항상 생략
-const SKIP_MOCK_KEY = /^(dangerouslySetInnerHTML|ref|key|suppressContentEditableWarning|suppressHydrationWarning)$/;
+// 요소를 갈아 끼우는 prop(Base UI `render`, `as`, `component`)에 문자열을 넣으면 React #130이 나므로 역시 생략
+const SKIP_MOCK_KEY =
+  /^(dangerouslySetInnerHTML|ref|key|suppressContentEditableWarning|suppressHydrationWarning|render|as|component)$/;
 
 type Hint = { value: string | number; long?: string | number };
 

@@ -23,10 +23,12 @@ import {
   changedRanges,
   classify,
   findCandidates,
+  findParent,
   generateStates,
   git,
   isInside,
   mergeBase,
+  parentFromError,
   propsSchema,
   rankCandidates,
   rankFindings,
@@ -85,6 +87,10 @@ export type ManifestComponent = {
   error: { code: string; message: string } | null;
   warnings: string[];
   render: { checked: boolean; states: StateRender[] };
+  /** compound piece rendered inside this parent (e.g. PopoverTrigger inside Popover) */
+  wrapped_by?: string;
+  /** compound piece that needs a parent we could not supply: shown as "단독 렌더 불가" */
+  needs_parent?: string;
 };
 
 export type Manifest = {
@@ -198,6 +204,7 @@ export async function run(o: RunOptions): Promise<number> {
 
   const found: Candidate[] = [];
   // per component: what the rules need after the render step
+  const statesById = new Map<string, ReturnType<typeof generateStates>>();
   const ruleInputs = new Map<string, { c: Candidate; sf: SourceFile; providers: string[] }>();
   for (const f of ui) {
     const abs = path.join(repoTop, f.path);
@@ -246,6 +253,7 @@ export async function run(o: RunOptions): Promise<number> {
       log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
       log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
       const states = generateStates(m.props_schema, cls.providers);
+      statesById.set(c.id, states);
       m.state_coverage = states.coverage;
 
       const fallback = (code: string, reason: string) => {
@@ -288,6 +296,71 @@ export async function run(o: RunOptions): Promise<number> {
     if (!o.keep) fs.rmSync(workRoot, { recursive: true, force: true });
   }
 
+  /**
+   * A compound piece (`PopoverTrigger` must be used within `Popover`) cannot render alone. Find the parent it
+   * names, bundle again inside it, and keep that result when the default state renders; otherwise say so plainly.
+   */
+  const retryInParent = async (
+    x: ManifestComponent,
+    rb: Exclude<Awaited<ReturnType<typeof openBrowser>>, { error: string }>,
+    html: string,
+  ) => {
+    const first = x.render.states.find((r) => r.status === 'error' && parentFromError(r.message));
+    const parent = parentFromError(first?.message);
+    const input = ruleInputs.get(x.id);
+    if (!parent || !input) return;
+    x.needs_parent = parent;
+    const ref = findParent(input.sf, parent);
+    if (!ref || (ref.from === input.c.file && ref.exportName === input.c.exportName)) {
+      log(`     ○ 단독 렌더 불가: 부모 \`${parent}\`를 찾지 못했습니다`);
+      return;
+    }
+    const workDir = path.join(
+      isInside(outRoot, projectRoot)
+        ? path.join(outRoot, '.work')
+        : path.join(projectRoot, `.screenproof-work-${process.pid}`),
+      `${safeId(x.id)}-wrap`,
+    );
+    try {
+      const res = await bundleComponent(
+        {
+          file: input.c.file,
+          exportName: input.c.exportName,
+          displayName: input.c.displayName,
+          wrap: { from: ref.from, exportName: ref.exportName },
+        },
+        ctx,
+        { outDir: path.dirname(html), workDir, timeoutMs: o.timeoutSec * 1000, states: statesById.get(x.id) },
+      );
+      if (!res.ok) {
+        log(`     ○ 부모 \`${ref.exportName}\`로 감싼 번들 실패: ${res.code}`);
+        return;
+      }
+      const again = await renderStates(rb, res.htmlPath, x.states, {
+        screenshotDir: path.join(path.dirname(html), 'shots'),
+        artifactRoot: outRoot,
+      });
+      if (again.find((r) => r.state === 'default')?.status !== 'ok') {
+        log(`     ○ 부모 \`${ref.exportName}\`로 감싸도 렌더되지 않았습니다`);
+        return;
+      }
+      x.render = { checked: true, states: again };
+      x.bundle = {
+        path: toPosix(path.relative(outRoot, res.htmlPath)),
+        bytes: res.bytes,
+        ms: (x.bundle?.ms ?? 0) + res.ms,
+      };
+      x.wrapped_by = ref.exportName;
+      x.needs_parent = undefined;
+      x.warnings.push(`단독으로는 렌더되지 않아 부모 \`${ref.exportName}\` 안에서 렌더했습니다`);
+      log(
+        `     ↳ 부모 \`${ref.exportName}\` 안에서 다시 렌더: ${again.map((r) => `${r.state} ${r.status === 'ok' ? '✓' : r.status === 'blank' ? '○' : '✗'}`).join(' ')}`,
+      );
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  };
+
   // Render check: open each bundle once and step through the states (spec FR-04 acceptance)
   let renderNote = { checked: false, text: '--no-render' };
   const toRender = manifest.components.filter((x) => x.status === 'ready');
@@ -311,6 +384,7 @@ export async function run(o: RunOptions): Promise<number> {
           log(`  ${x.display_name.padEnd(22)} ${res.map((r) => `${r.state} ${mark[r.status]}`).join(' ')}`);
           for (const r of res.filter((y) => y.status === 'error'))
             log(`     ✗ ${r.state}: ${(r.message ?? '').slice(0, 140)}`);
+          await retryInParent(x, rb, html);
         }
       } finally {
         await rb.browser.close();
@@ -374,6 +448,8 @@ export async function run(o: RunOptions): Promise<number> {
         ? {
             checked: true,
             failed: x.render.states.filter((r) => r.status === 'error').map((r) => r.state),
+            needsParent: x.needs_parent,
+            wrappedBy: x.wrapped_by,
             blank: x.render.states.filter((r) => r.status === 'blank').map((r) => r.state),
           }
         : undefined,

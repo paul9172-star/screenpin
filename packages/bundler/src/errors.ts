@@ -30,7 +30,7 @@ export const ERROR_COPY: Record<BundleErrorCode, string> = {
   E_MODULE_NOT_FOUND: '가져오는 모듈을 찾지 못했어요. 경로 alias나 패키지 설치를 확인해 주세요.',
   E_SERVER_ONLY: '서버에서만 도는 코드라 앱 없이 그릴 수 없어요.',
   E_CSS_MISSING: '스타일을 처리하지 못했어요. PostCSS/Tailwind 설정을 확인해 주세요.',
-  E_BUNDLE_TOO_LARGE: '번들이 5MB를 넘었어요.',
+  E_BUNDLE_TOO_LARGE: '번들이 15MB를 넘었어요.',
   E_TIMEOUT: '빌드 제한 시간을 넘었어요.',
   E_PATH: '경로를 처리하지 못했어요. Screenproof 쪽 문제일 수 있으니 이슈로 알려 주세요.',
   E_BUILD_FAIL: '화면을 그리지 못했어요. 펼쳐서 빌드 로그를 확인해 주세요.',
