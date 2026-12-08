@@ -89,7 +89,7 @@ export async function renderStates(
   try {
     await page.goto(`${pathToFileURL(htmlPath).href}?toolbar=0`, { waitUntil: 'load', timeout: 20_000 });
     await page
-      .waitForFunction(() => (window as any).__ARTIFACT__?.status !== 'mounting', null, { timeout: 10_000 })
+      .waitForFunction(() => (window as any).__ARTIFACT__?.status !== 'mounting', null, { timeout: 5_000 })
       .catch(() => {});
     // an exception while the bundle loads (a module that throws on import) happens before any state exists
     const loadError = pageErrors[0];
