@@ -105,7 +105,14 @@ export async function renderStates(
           status: a.status as string,
           state: a.state as string,
           message: a.message as string | undefined,
-          html: root?.innerHTML.length ?? 0,
+          // portals (dialogs, popovers, tooltips) render outside the root, straight into <body>
+          html:
+            (root?.innerHTML.length ?? 0) +
+            Array.from(document.body.children)
+              .filter(
+                (el) => el.id !== 'root' && el.tagName !== 'SCRIPT' && !el.hasAttribute('data-screenproof-toolbar'),
+              )
+              .reduce((n, el) => n + el.innerHTML.length, 0),
         };
       });
       const r: StateRender = { state, status: 'ok', ms: Date.now() - t0 };

@@ -31,6 +31,18 @@ export function findParent(sf: SourceFile, name: string, depth = 2): ParentRef |
   return null;
 }
 
+/**
+ * When the error names an internal context (Radix says `Menu`, the file exports `DropdownMenu`), fall back to
+ * the longest export of the piece's own file that prefixes its name: DropdownMenuContent → DropdownMenu.
+ */
+export function parentByPrefix(sf: SourceFile, component: string): ParentRef | null {
+  const exported = [...sf.getExportedDeclarations().keys()].filter(
+    (n) => n !== component && /^[A-Z]/.test(n) && component.startsWith(n) && component.length > n.length,
+  );
+  const best = exported.sort((a, b) => b.length - a.length)[0];
+  return best ? { name: best, exportName: best, from: sf.getFilePath() } : null;
+}
+
 function fromImports(sf: SourceFile, want: string): string | null {
   for (const imp of sf.getImportDeclarations()) {
     if (imp.isTypeOnly()) continue;

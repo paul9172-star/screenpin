@@ -5,12 +5,16 @@ import { describe, expect, it } from 'vitest';
 import {
   classifyBuildError,
   fallbackHtml,
+  hoistCssImports,
+  layoutProviders,
   loadProject,
+  placeholderEnv,
   readJsonLoose,
   rewriteNextFont,
   serverActionStub,
   tsconfigAliases,
   tsconfigBaseUrl,
+  viteEnvKeys,
   writeHarness,
 } from '../src';
 
@@ -50,6 +54,22 @@ describe('tsconfigBaseUrl', () => {
     const without = tmp({ 'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }' });
     expect(tsconfigBaseUrl(without)).toBeNull();
     expect(tsconfigBaseUrl(tmp({}))).toBeNull();
+  });
+});
+
+describe('hoistCssImports', () => {
+  it('moves a mid-file @import to the leading import block, in order', () => {
+    const css =
+      "@import 'tailwindcss';\n@custom-variant dark (&:is(.dark *));\n@utility x { a: b; }\n@import './theme.css';\n@layer base { * { @apply border-border; } }";
+    const out = hoistCssImports(css)!;
+    expect(out.indexOf("@import './theme.css'")).toBeLessThan(out.indexOf('@custom-variant'));
+    expect(out.indexOf("@import 'tailwindcss'")).toBeLessThan(out.indexOf("@import './theme.css'"));
+    expect(out).toContain('@apply border-border');
+  });
+
+  it('leaves well-formed files and imports inside blocks or comments alone', () => {
+    expect(hoistCssImports("@import 'a.css';\n@import 'b.css';\nbody { color: red; }")).toBeNull();
+    expect(hoistCssImports("body {}\n/* @import 'x.css'; */")).toBeNull();
   });
 });
 
@@ -150,6 +170,75 @@ describe('env stub', () => {
     expect(g.process.env.SKIP_ENV_VALIDATION).toBe('1');
     expect(g.process.env.DATABASE_URL).toBeUndefined();
     expect('NEXT_PUBLIC_X' in g.process.env).toBe(true);
+  });
+});
+
+describe('app providers and Vite env', () => {
+  it('lists the root layout providers outermost first, resolving aliases', () => {
+    const dir = tmp({
+      'package.json': '{}',
+      'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }',
+      'src/app/layout.tsx': `import Providers from '@/components/providers';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { TooltipProvider as TP } from './tooltip';
+export default function L({ children }: any) {
+  return <html><body><NuqsAdapter><TP delayDuration={0}><Providers theme="x">{children}</Providers></TP></NuqsAdapter></body></html>;
+}`,
+    });
+    expect(layoutProviders(loadProject(dir))).toEqual([
+      { from: 'nuqs/adapters/next/app', exportName: 'NuqsAdapter' },
+      { from: path.join(fs.realpathSync(dir), 'src/app/tooltip'), exportName: 'TooltipProvider' },
+      { from: path.join(fs.realpathSync(dir), 'src/components/providers'), exportName: 'default' },
+    ]);
+  });
+
+  it('writes wrappers into the entry, opening the innermost parent', () => {
+    const dir = tmp({ 'package.json': '{}', 'src/A.tsx': 'export function A() { return null; }' });
+    const out = path.join(dir, '.h');
+    writeHarness(
+      out,
+      {
+        file: path.join(dir, 'src/A.tsx'),
+        exportName: 'A',
+        displayName: 'A',
+        wrap: [
+          { from: 'nuqs/adapters/next/app', exportName: 'NuqsAdapter' },
+          { from: '/x/popover', exportName: 'Popover', open: true },
+        ],
+      },
+      loadProject(dir),
+    );
+    const main = fs.readFileSync(path.join(out, 'main.tsx'), 'utf8');
+    expect(main).toContain('import { NuqsAdapter as SpWrap0 } from "nuqs/adapters/next/app";');
+    expect(main).toContain('<SpWrap0><SpWrap1 defaultOpen><Comp {...FIXTURES[state]!.props} /></SpWrap1></SpWrap0>');
+  });
+
+  it('wraps components in a MemoryRouter for React Router projects, unless they build their own router', () => {
+    const dir = tmp({
+      'package.json': '{ "dependencies": { "react-router-dom": "6.0.0" } }',
+      'node_modules/react-router-dom/package.json': '{ "name": "react-router-dom", "version": "6.0.0" }',
+      'src/Route.tsx': 'export function R() { return null; }',
+      'src/AppRouter.tsx':
+        "import { RouterProvider } from 'react-router-dom';\nexport function AppRouter() { return null; }",
+    });
+    const entry = (file: string, name: string) => {
+      const out = path.join(dir, `.h-${name}`);
+      writeHarness(out, { file: path.join(dir, file), exportName: name, displayName: name }, loadProject(dir));
+      return fs.readFileSync(path.join(out, 'main.tsx'), 'utf8');
+    };
+    expect(entry('src/Route.tsx', 'R')).toContain("<MemoryRouter initialEntries={['/']}>");
+    expect(entry('src/AppRouter.tsx', 'AppRouter')).not.toContain('MemoryRouter');
+  });
+
+  it('collects VITE_ keys from env examples and source, with placeholders', () => {
+    const dir = tmp({
+      '.env.example': 'VITE_APP_API_URL=https://api.example.com\nVITE_APP_ENABLE_API_MOCKING=true\nSECRET=x',
+      'src/a.ts': 'const p = import.meta.env.VITE_APP_PORT;',
+    });
+    expect(viteEnvKeys(dir)).toEqual(['VITE_APP_API_URL', 'VITE_APP_ENABLE_API_MOCKING', 'VITE_APP_PORT']);
+    expect(placeholderEnv('VITE_APP_API_URL')).toBe('http://localhost:3000');
+    expect(placeholderEnv('VITE_APP_ENABLE_API_MOCKING')).toBe('false');
+    expect(placeholderEnv('VITE_APP_PORT')).toBe('8080');
   });
 });
 

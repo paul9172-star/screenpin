@@ -8,8 +8,11 @@ export type HarnessTarget = {
   file: string;
   exportName: string;
   displayName: string;
-  /** render inside this parent (compound pieces such as PopoverTrigger need their Popover) */
-  wrap?: { from: string; exportName: string };
+  /**
+   * render inside these, outermost first: the app's layout providers and/or the parent a compound piece needs
+   * (PopoverTrigger inside Popover). `open` passes defaultOpen so a dialog or popover shows its content.
+   */
+  wrap?: { from: string; exportName: string; open?: boolean }[];
 };
 
 /** What the bundle embeds as `__states.json`. */
@@ -20,6 +23,52 @@ export type HarnessStatesFile = {
   fixtures: Record<string, { props: Record<string, unknown>; fetch: 'pending' | 'reject' | 'empty' }>;
   coverage: { state: string; effective: boolean; reason: string }[];
 };
+
+/**
+ * Vite projects read `import.meta.env.VITE_*`, often all at once (`Object.entries(import.meta.env)`) and through
+ * a validator. Collect the keys from env example files and the source, and give each a harmless placeholder.
+ */
+export function viteEnvKeys(root: string): string[] {
+  const keys = new Set<string>();
+  for (const name of [
+    '.env.example',
+    '.env.sample',
+    '.env.local.example',
+    '.env.template',
+    '.env.development',
+    '.env',
+  ]) {
+    const f = path.join(root, name);
+    if (!fs.existsSync(f)) continue;
+    for (const m of fs.readFileSync(f, 'utf8').matchAll(/^\s*(?:export\s+)?(VITE_[A-Z0-9_]+)\s*=/gm)) keys.add(m[1]!);
+  }
+  const src = path.join(root, 'src');
+  if (fs.existsSync(src)) {
+    let budget = 3000;
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (budget <= 0) return;
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (e.name !== 'node_modules' && !e.name.startsWith('.')) walk(p);
+        } else if (/\.[cm]?[jt]sx?$/.test(e.name)) {
+          budget--;
+          for (const m of fs.readFileSync(p, 'utf8').matchAll(/import\.meta\.env\.(VITE_[A-Z0-9_]+)/g)) keys.add(m[1]!);
+        }
+      }
+    };
+    walk(src);
+  }
+  return [...keys].sort();
+}
+
+export function placeholderEnv(key: string): string {
+  if (/(ENABLE|DISABLE|MOCK|DEBUG|FLAG)/.test(key)) return 'false';
+  if (/PORT$/.test(key)) return '8080';
+  if (/(URL|URI|ORIGIN|HOST|ENDPOINT)$/.test(key)) return 'http://localhost:3000';
+  if (/EMAIL/.test(key)) return 'user@example.com';
+  return 'screenproof-placeholder';
+}
 
 export function statesFile(component: string, states: ComponentStates): HarnessStatesFile {
   return {
@@ -119,6 +168,10 @@ export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectCon
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, body] of Object.entries(SHIM_FILES)) fs.writeFileSync(path.join(dir, name), body);
   fs.writeFileSync(path.join(dir, '_env.ts'), ENV);
+  // Vite reads .env from its root (this folder); secrets never come from the project, only placeholders
+  const viteKeys = viteEnvKeys(ctx.root);
+  if (viteKeys.length)
+    fs.writeFileSync(path.join(dir, '.env'), viteKeys.map((k) => `${k}=${placeholderEnv(k)}`).join('\n'));
   fs.writeFileSync(path.join(dir, '_toolbar.ts'), TOOLBAR);
   fs.writeFileSync(
     path.join(dir, '__states.json'),
@@ -152,6 +205,22 @@ export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectCon
     imports.push(`import { SessionProvider } from 'next-auth/react';`);
     providers.push(['SessionProvider', 'session={null}']);
   }
+  // React Router: routes and links need a router. Skip when the component builds its own (a nested Router throws).
+  const routerPkg = ['react-router-dom', 'react-router'].find((p) => ctx.has(p) && ctx.installed(p));
+  if (routerPkg) {
+    let own = '';
+    try {
+      own = fs.readFileSync(target.file, 'utf8');
+    } catch {}
+    if (
+      !/\b(createBrowserRouter|createHashRouter|createMemoryRouter|BrowserRouter|HashRouter|MemoryRouter|RouterProvider)\b/.test(
+        own,
+      )
+    ) {
+      imports.push(`import { MemoryRouter } from '${routerPkg}';`);
+      providers.push(['MemoryRouter', "initialEntries={['/']}"]);
+    }
+  }
   const open = providers.map(([n, p]) => `<${n} ${p}>`).join('');
   const close = providers
     .map(([n]) => `</${n}>`)
@@ -172,7 +241,7 @@ ${imports.join('\n')}
 import RAW from './__states.json';
 import { mountToolbar } from './_toolbar';
 import * as Mod from ${JSON.stringify(target.file)};
-${target.wrap ? `import { ${target.wrap.exportName} as SpParent } from ${JSON.stringify(target.wrap.from)};` : ''}
+${(target.wrap ?? []).map((w, i) => `import { ${w.exportName} as SpWrap${i} } from ${JSON.stringify(w.from)};`).join('\n')}
 
 const Comp: any = (Mod as any)[${JSON.stringify(target.exportName)}] ?? (Mod as any).default;
 const w: any = window;
@@ -244,7 +313,12 @@ function Harness() {
   // key={state}: each state starts from a clean tree (fresh QueryClient, cleared error boundary)
   return (
     <Boundary key={state} state={state}>
-      ${open}<React.Suspense fallback={null}><div id="artifact-root" data-state={state}>${target.wrap ? '<SpParent>' : ''}<Comp {...FIXTURES[state]!.props} />${target.wrap ? '</SpParent>' : ''}</div></React.Suspense>${close}
+      ${open}<React.Suspense fallback={null}><div id="artifact-root" data-state={state}>${(target.wrap ?? []).map((w, i) => `<SpWrap${i}${w.open ? ' defaultOpen' : ''}>`).join('')}<Comp {...FIXTURES[state]!.props} />${(
+        target.wrap ?? []
+      )
+        .map((_, i) => `</SpWrap${i}>`)
+        .reverse()
+        .join('')}</div></React.Suspense>${close}
     </Boundary>
   );
 }
