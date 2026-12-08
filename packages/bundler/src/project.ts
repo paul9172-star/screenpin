@@ -170,8 +170,11 @@ export function entryCss(root: string, aliases: Alias[]): string | null {
       if (spec.startsWith('.')) spec = path.resolve(path.dirname(file), spec);
       else {
         const a = aliases.find((x) => x.find.test(spec));
-        if (!a) continue;
-        spec = spec.replace(a.find, a.replacement);
+        // tsconfig baseUrl without paths: `import 'styles/main.css'` resolves from the baseUrl folder
+        const base = tsconfigBaseUrl(root);
+        if (a) spec = spec.replace(a.find, a.replacement);
+        else if (base && fs.existsSync(path.join(base, spec))) spec = path.join(base, spec);
+        else continue;
       }
       if (fs.existsSync(spec)) return spec;
     }

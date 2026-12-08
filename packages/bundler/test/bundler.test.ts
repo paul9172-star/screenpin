@@ -243,6 +243,16 @@ export default function L({ children }: any) {
 });
 
 describe('global css', () => {
+  it('resolves a baseUrl-relative stylesheet import', () => {
+    const dir = tmp({
+      'package.json': '{}',
+      'styles/main.css': 'body{}',
+      'app/layout.tsx': "import 'styles/main.css';\nexport default function L() { return null }",
+      'tsconfig.json': '{ "compilerOptions": { "baseUrl": "." } }',
+    });
+    expect(loadProject(dir).globalCss).toBe(path.join(fs.realpathSync(dir), 'styles/main.css'));
+  });
+
   it('follows the stylesheet the root layout imports, before guessing fixed paths', () => {
     const dir = tmp({
       'package.json': '{}',

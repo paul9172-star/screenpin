@@ -14,9 +14,39 @@ export type StateRender = {
   screenshot?: string;
   /** longText only: the page scrolls sideways at a 375px phone width */
   overflowMobile?: boolean;
+  /** CSS rules in the page once loaded; a styled app has hundreds, an unstyled render a handful */
+  styleRules?: number;
 };
 
-export type RenderBrowser = { browser: Browser; label: string };
+export type RenderBrowser = {
+  browser: Browser;
+  label: string;
+  /** how this browser was launched, so a crashed one can be replaced */
+  relaunch?: () => Promise<Browser>;
+  /** in-flight relaunch shared by concurrent render checks */
+  relaunching?: Promise<void>;
+};
+
+/**
+ * A component stuck in an endless render can eat the renderer's memory until the system kills Chrome
+ * (seen in the corpus: 2 GB, then the whole run hung). Cap each page's JS heap so only that page dies.
+ */
+const CHROME_ARGS = ['--js-flags=--max-old-space-size=512'];
+
+/** Replace the browser if it crashed or was killed, so the next component still gets checked. */
+export async function ensureBrowser(rb: RenderBrowser): Promise<void> {
+  if (rb.browser.isConnected()) return;
+  if (!rb.relaunch) throw new Error('브라우저가 종료되었습니다');
+  rb.relaunching ??= rb
+    .relaunch()
+    .then((b) => {
+      rb.browser = b;
+    })
+    .finally(() => {
+      rb.relaunching = undefined;
+    });
+  await rb.relaunching;
+}
 
 /**
  * Open a headless Chrome without downloading one: SCREENPROOF_CHROME (a path), then the installed
@@ -44,8 +74,9 @@ export async function openBrowser(): Promise<RenderBrowser | { error: string }> 
   const errors: string[] = [];
   for (const a of attempts) {
     try {
-      const browser = await chromium.launch({ headless: true, ...a.opts });
-      return { browser, label: `${a.label} ${browser.version()}` };
+      const launch = () => chromium.launch({ headless: true, args: CHROME_ARGS, ...a.opts });
+      const browser = await launch();
+      return { browser, label: `${a.label} ${browser.version()}`, relaunch: launch };
     } catch (e: any) {
       errors.push(`${a.label}: ${String(e?.message ?? e).split('\n')[0]}`);
     }
@@ -63,6 +94,8 @@ export type RenderOptions = {
   viewport?: { width: number; height: number };
   /** wait after each state switch for effects and pending promises */
   settleMs?: number;
+  /** give up on one bundle after this long (endless renders, heavy work); default 60s */
+  timeoutMs?: number;
 };
 
 /**
@@ -75,7 +108,19 @@ export async function renderStates(
   states: string[],
   opts: RenderOptions = {},
 ): Promise<StateRender[]> {
+  await ensureBrowser(rb);
   const page = await rb.browser.newPage({ viewport: opts.viewport ?? { width: 1280, height: 800 } });
+  const limitMs = opts.timeoutMs ?? 60_000;
+  let timer: NodeJS.Timeout | undefined;
+  // the checks race a deadline and a page crash, so one runaway component cannot hang the whole run
+  const guard = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`렌더 확인 시간 초과 (${limitMs / 1000}초): 무한 렌더나 무거운 연산 의심`)),
+      limitMs,
+    );
+    page.on('crash', () => reject(new Error('페이지가 멈췄습니다 (메모리 초과: 무한 렌더 의심)')));
+  });
+  guard.catch(() => {});
   const pageErrors: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
   // the CSP in production blocks the network; do the same here so a stray request can't hang or leak
@@ -86,13 +131,33 @@ export async function renderStates(
       : route.abort();
   });
   const results: StateRender[] = [];
-  try {
+  const work = async () => {
     await page.goto(`${pathToFileURL(htmlPath).href}?toolbar=0`, { waitUntil: 'load', timeout: 20_000 });
     await page
       .waitForFunction(() => (window as any).__ARTIFACT__?.status !== 'mounting', null, { timeout: 5_000 })
       .catch(() => {});
     // an exception while the bundle loads (a module that throws on import) happens before any state exists
     const loadError = pageErrors[0];
+    // count style rules inside @layer/@media/@supports too: Tailwind v4 puts everything in a few @layer blocks
+    const styleRules = await page.evaluate(() => {
+      // no inner functions here: tsx/esbuild would inject a __name helper that does not exist in the page
+      let n = 0;
+      const stack: CSSRuleList[] = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          stack.push(sheet.cssRules);
+        } catch {}
+      }
+      while (stack.length) {
+        for (const r of Array.from(stack.pop()!)) {
+          // with CSS nesting a style rule has its own (usually empty) cssRules: count it and walk into it
+          if (r.type === CSSRule.STYLE_RULE) n++;
+          const inner = (r as CSSGroupingRule).cssRules;
+          if (inner?.length) stack.push(inner);
+        }
+      }
+      return n;
+    });
     for (const state of states) {
       const t0 = Date.now();
       pageErrors.length = 0;
@@ -115,7 +180,7 @@ export async function renderStates(
               .reduce((n, el) => n + el.innerHTML.length, 0),
         };
       });
-      const r: StateRender = { state, status: 'ok', ms: Date.now() - t0 };
+      const r: StateRender = { state, status: 'ok', ms: Date.now() - t0, styleRules };
       if (probe.status === 'error') {
         r.status = 'error';
         r.message = probe.message;
@@ -150,11 +215,18 @@ export async function renderStates(
       }
       results.push(r);
     }
+  };
+  try {
+    const running = work();
+    running.catch(() => {});
+    await Promise.race([running, guard]);
   } catch (e: any) {
     const message = String(e?.message ?? e).split('\n')[0];
     for (const state of states.slice(results.length)) results.push({ state, status: 'error', message, ms: 0 });
   } finally {
-    await page.close();
+    clearTimeout(timer);
+    // a crashed or frozen page may never answer close()
+    await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
   }
   return results;
 }

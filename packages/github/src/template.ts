@@ -12,7 +12,14 @@ export type CommentComponent = {
   /** per-state coverage for rendered components (absent for fallbacks) */
   states?: { state: string; effective: boolean }[];
   /** headless render result; absent or checked=false when no browser ran */
-  render?: { checked: boolean; failed: string[]; blank: string[]; needsParent?: string; wrappedBy?: string };
+  render?: {
+    checked: boolean;
+    failed: string[];
+    blank: string[];
+    needsParent?: string;
+    wrappedBy?: string;
+    unstyled?: boolean;
+  };
   /** viewer or preview link; absent in OSS mode */
   link?: string;
   linkLabel?: string;
@@ -62,12 +69,13 @@ function renderCell(r?: {
   blank: string[];
   needsParent?: string;
   wrappedBy?: string;
+  unstyled?: boolean;
 }): string {
   if (!r?.checked) return '✅ 번들 생성 (렌더 미확인)';
   const ko = (list: string[]) => list.map((s) => STATE_KO[s] ?? s).join('·');
   if (r.needsParent === 'App Provider') return '🧩 단독 렌더 불가 (앱 Provider 필요)';
   if (r.needsParent) return `🧩 단독 렌더 불가 (부모 \`${esc(r.needsParent)}\` 필요)`;
-  const via = r.wrappedBy ? ` · \`${esc(r.wrappedBy)}\` 안에서` : '';
+  const via = (r.wrappedBy ? ` · \`${esc(r.wrappedBy)}\` 안에서` : '') + (r.unstyled ? ' · ⚠️ 스타일 미적용 의심' : '');
   if (r.failed.length) return `❌ 렌더 오류 (${ko(r.failed)})`;
   if (r.blank.length) return `✅ 렌더됨${via} (빈 화면: ${ko(r.blank)})`;
   return `✅ 렌더됨${via}`;
