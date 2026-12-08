@@ -1,0 +1,835 @@
+{
+  "summary": {
+    "generated_at": "2026-12-08T06:28:37.438Z",
+    "screenproof": "c782590",
+    "repos": 4,
+    "crashes": 0,
+    "setupFailed": 0,
+    "renderOk": 60,
+    "denominator": 90,
+    "rate": 0.6666666666666666,
+    "needsParent": 19,
+    "unstyled": 0,
+    "bundleFail": 1,
+    "seconds": 309.8,
+    "outputMB": 168.5,
+    "regressions": [],
+    "note": "merged"
+  },
+  "results": [
+    {
+      "id": "commerce",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 10,
+      "bundleFail": 0,
+      "renderOk": 18,
+      "needsParent": 2,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 0.9,
+      "seconds": 46.761,
+      "timings": {
+        "diff": 29,
+        "bundle": 13466,
+        "render": 31445,
+        "rules": 53
+      },
+      "outputMB": 7,
+      "bundleMB": 5.2,
+      "wallSeconds": 51.901,
+      "failures": [
+        {
+          "name": "AddToCart",
+          "kind": "needs_parent",
+          "why": "CartProvider"
+        },
+        {
+          "name": "CartModal",
+          "kind": "needs_parent",
+          "why": "CartProvider"
+        }
+      ]
+    },
+    {
+      "id": "subscription-payments",
+      "status": "ok",
+      "detected": 26,
+      "intendedFallback": 4,
+      "bundleFail": 0,
+      "renderOk": 20,
+      "needsParent": 1,
+      "unstyled": 0,
+      "wrapped": 1,
+      "rate": 0.9090909090909091,
+      "seconds": 48.487,
+      "timings": {
+        "diff": 33,
+        "bundle": 15357,
+        "render": 31510,
+        "rules": 38
+      },
+      "outputMB": 6,
+      "bundleMB": 4,
+      "wallSeconds": 57.725,
+      "failures": [
+        {
+          "name": "Pricing",
+          "kind": "error",
+          "why": "Cannot read properties of null (reading 'interval')"
+        },
+        {
+          "name": "Toast",
+          "kind": "needs_parent",
+          "why": "ToastProvider"
+        }
+      ]
+    },
+    {
+      "id": "taxonomy",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 12,
+      "bundleFail": 1,
+      "renderOk": 15,
+      "needsParent": 0,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 0.8333333333333334,
+      "seconds": 37.009,
+      "timings": {
+        "diff": 36,
+        "bundle": 14296,
+        "render": 21023,
+        "rules": 57
+      },
+      "outputMB": 6.7,
+      "bundleMB": 4.8,
+      "wallSeconds": 46.679,
+      "failures": [
+        {
+          "name": "GuidesPage",
+          "kind": "bundle",
+          "why": "E_MODULE_NOT_FOUND"
+        },
+        {
+          "name": "Analytics",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "Mdx",
+          "kind": "error",
+          "why": "WINTER10 is not defined"
+        }
+      ]
+    },
+    {
+      "id": "ai-chatbot",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 0,
+      "bundleFail": 0,
+      "renderOk": 26,
+      "needsParent": 2,
+      "unstyled": 0,
+      "wrapped": 8,
+      "rate": 0.8666666666666667,
+      "seconds": 309.72,
+      "timings": {
+        "diff": 34,
+        "bundle": 161472,
+        "render": 146164,
+        "rules": 58
+      },
+      "outputMB": 138.4,
+      "bundleMB": 120.9,
+      "wallSeconds": 310.027,
+      "failures": [
+        {
+          "name": "Conversation",
+          "kind": "error",
+          "why": "Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'."
+        },
+        {
+          "name": "PromptInputActionAddAttachments",
+          "kind": "needs_parent",
+          "why": "PromptInput"
+        },
+        {
+          "name": "ReasoningTrigger",
+          "kind": "needs_parent",
+          "why": "Reasoning"
+        },
+        {
+          "name": "ToolHeader",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'split')"
+        }
+      ]
+    },
+    {
+      "id": "saas-stripe-starter",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 14,
+      "bundleFail": 0,
+      "renderOk": 14,
+      "needsParent": 0,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 0.875,
+      "seconds": 55.377,
+      "timings": {
+        "diff": 54,
+        "bundle": 33367,
+        "render": 19723,
+        "rules": 63
+      },
+      "outputMB": 11.1,
+      "bundleMB": 7,
+      "wallSeconds": 55.567,
+      "failures": [
+        {
+          "name": "PrivacyPage",
+          "kind": "error",
+          "why": "[MDX] this macro was not compiled by the bundler plugin of `fumadocs-mdx`. To use `fumadoc"
+        },
+        {
+          "name": "TermsPage",
+          "kind": "error",
+          "why": "[MDX] this macro was not compiled by the bundler plugin of `fumadocs-mdx`. To use `fumadoc"
+        }
+      ]
+    },
+    {
+      "id": "shadcn-dashboard",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 15,
+      "bundleFail": 0,
+      "renderOk": 13,
+      "needsParent": 1,
+      "unstyled": 0,
+      "wrapped": 2,
+      "rate": 0.8666666666666667,
+      "seconds": 92.047,
+      "timings": {
+        "diff": 40,
+        "bundle": 51286,
+        "render": 38930,
+        "rules": 24
+      },
+      "outputMB": 9.8,
+      "bundleMB": 8.3,
+      "wallSeconds": 92.597,
+      "failures": [
+        {
+          "name": "AppSidebar",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "Page",
+          "kind": "error",
+          "why": "require is not defined"
+        }
+      ]
+    },
+    {
+      "id": "bulletproof-vite",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 0,
+      "bundleFail": 0,
+      "renderOk": 19,
+      "needsParent": 2,
+      "unstyled": 0,
+      "wrapped": 5,
+      "rate": 0.6333333333333333,
+      "seconds": 120.146,
+      "timings": {
+        "diff": 37,
+        "bundle": 58726,
+        "render": 59403,
+        "rules": 39
+      },
+      "outputMB": 55.6,
+      "bundleMB": 25.1,
+      "wallSeconds": 120.716,
+      "failures": [
+        {
+          "name": "DiscussionRoute",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "DiscussionsRoute",
+          "kind": "error",
+          "why": "User does not exist!"
+        },
+        {
+          "name": "ProfileRoute",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "AppRoot",
+          "kind": "error",
+          "why": "User does not exist!"
+        },
+        {
+          "name": "UsersRoute",
+          "kind": "error",
+          "why": "User does not exist!"
+        },
+        {
+          "name": "DashboardLayout",
+          "kind": "error",
+          "why": "User does not exist!"
+        },
+        {
+          "name": "Head",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "ConfirmationDialog",
+          "kind": "error",
+          "why": "Primitive.button failed to slot onto its children. Expected a single React element child o"
+        },
+        {
+          "name": "DropdownMenuSubTrigger",
+          "kind": "needs_parent",
+          "why": "Menu"
+        },
+        {
+          "name": "DropdownMenuSubContent",
+          "kind": "needs_parent",
+          "why": "Menu"
+        },
+        {
+          "name": "Error",
+          "kind": "blank",
+          "why": ""
+        }
+      ]
+    },
+    {
+      "id": "tablecn",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 9,
+      "bundleFail": 0,
+      "renderOk": 16,
+      "needsParent": 4,
+      "unstyled": 0,
+      "wrapped": 8,
+      "rate": 0.7619047619047619,
+      "seconds": 199.048,
+      "timings": {
+        "diff": 584,
+        "bundle": 86206,
+        "render": 110268,
+        "rules": 133
+      },
+      "outputMB": 33.4,
+      "bundleMB": 29.1,
+      "wallSeconds": 199.909,
+      "failures": [
+        {
+          "name": "BaseDataGridDemo",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "BasesView",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "RadixDataGridDemo",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "TasksTableControlMenu",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "SkatersDataGridActionBar",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'rowSelection')"
+        }
+      ]
+    },
+    {
+      "id": "shadcn-admin",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 0,
+      "bundleFail": 0,
+      "renderOk": 20,
+      "needsParent": 3,
+      "unstyled": 0,
+      "wrapped": 6,
+      "rate": 0.6666666666666666,
+      "seconds": 130.244,
+      "timings": {
+        "diff": 262,
+        "bundle": 57271,
+        "render": 69246,
+        "rules": 59
+      },
+      "outputMB": 269.6,
+      "bundleMB": 13,
+      "wallSeconds": 132.303,
+      "failures": [
+        {
+          "name": "ConfigDrawer",
+          "kind": "needs_parent",
+          "why": "SidebarProvider"
+        },
+        {
+          "name": "ConfirmDialog",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "DataTableBulkActions",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'rows')"
+        },
+        {
+          "name": "DataTablePagination",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'pagination')"
+        },
+        {
+          "name": "DataTableToolbar",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'columnFilters')"
+        },
+        {
+          "name": "DataTableViewOptions",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'filter')"
+        },
+        {
+          "name": "AppSidebar",
+          "kind": "needs_parent",
+          "why": "LayoutProvider"
+        },
+        {
+          "name": "SidebarSponsors",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "TeamSwitcher",
+          "kind": "needs_parent",
+          "why": "SidebarProvider"
+        },
+        {
+          "name": "SelectDropdown",
+          "kind": "error",
+          "why": "Cannot destructure property 'getFieldState' of 'HT(...)' as it is null."
+        }
+      ]
+    },
+    {
+      "id": "saas-starter",
+      "status": "ok",
+      "detected": 26,
+      "intendedFallback": 5,
+      "bundleFail": 0,
+      "renderOk": 16,
+      "needsParent": 5,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 0.7619047619047619,
+      "seconds": 74.346,
+      "timings": {
+        "diff": 40,
+        "bundle": 32040,
+        "render": 40376,
+        "rules": 40
+      },
+      "outputMB": 36.9,
+      "bundleMB": 11.6,
+      "wallSeconds": 74.687,
+      "failures": [
+        {
+          "name": "AvatarImage",
+          "kind": "needs_parent",
+          "why": "Avatar"
+        },
+        {
+          "name": "AvatarFallback",
+          "kind": "needs_parent",
+          "why": "Avatar"
+        },
+        {
+          "name": "DropdownMenuPortal",
+          "kind": "needs_parent",
+          "why": "Menu"
+        },
+        {
+          "name": "DropdownMenuTrigger",
+          "kind": "needs_parent",
+          "why": "DropdownMenu"
+        },
+        {
+          "name": "RadioGroupItem",
+          "kind": "needs_parent",
+          "why": "RadioGroup"
+        }
+      ]
+    },
+    {
+      "id": "next-learn",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 12,
+      "bundleFail": 0,
+      "renderOk": 18,
+      "needsParent": 0,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 1,
+      "seconds": 35.675,
+      "timings": {
+        "diff": 42,
+        "bundle": 12437,
+        "render": 21666,
+        "rules": 64
+      },
+      "outputMB": 6,
+      "bundleMB": 4,
+      "wallSeconds": 37.623,
+      "failures": []
+    },
+    {
+      "id": "next-boilerplate",
+      "status": "ok",
+      "detected": 17,
+      "intendedFallback": 11,
+      "bundleFail": 0,
+      "renderOk": 0,
+      "needsParent": 0,
+      "unstyled": 2,
+      "wrapped": 0,
+      "rate": 0,
+      "seconds": 30.235,
+      "timings": {
+        "diff": 619,
+        "bundle": 20924,
+        "render": 7004,
+        "rules": 24
+      },
+      "outputMB": 2.3,
+      "bundleMB": 1.6,
+      "wallSeconds": 30.837,
+      "failures": [
+        {
+          "name": "CounterForm",
+          "kind": "error",
+          "why": ""
+        },
+        {
+          "name": "DemoBadge",
+          "kind": "unstyled",
+          "why": ""
+        },
+        {
+          "name": "DemoBanner",
+          "kind": "error",
+          "why": ""
+        },
+        {
+          "name": "LocaleSwitcher",
+          "kind": "error",
+          "why": ""
+        },
+        {
+          "name": "Sponsors",
+          "kind": "unstyled",
+          "why": ""
+        },
+        {
+          "name": "BaseTemplate",
+          "kind": "error",
+          "why": ""
+        }
+      ]
+    },
+    {
+      "id": "platforms",
+      "status": "ok",
+      "detected": 20,
+      "intendedFallback": 3,
+      "bundleFail": 0,
+      "renderOk": 14,
+      "needsParent": 1,
+      "unstyled": 0,
+      "wrapped": 3,
+      "rate": 0.8235294117647058,
+      "seconds": 62.243,
+      "timings": {
+        "diff": 32,
+        "bundle": 24443,
+        "render": 35874,
+        "rules": 20
+      },
+      "outputMB": 55,
+      "bundleMB": 16.9,
+      "wallSeconds": 64.531,
+      "failures": [
+        {
+          "name": "DialogPortal",
+          "kind": "needs_parent",
+          "why": "Dialog"
+        },
+        {
+          "name": "EmojiPickerSearch",
+          "kind": "error",
+          "why": "EmojiPicker.Root is missing."
+        },
+        {
+          "name": "EmojiPickerContent",
+          "kind": "error",
+          "why": "EmojiPicker.Root is missing."
+        }
+      ]
+    },
+    {
+      "id": "react-shadcn-dashboard",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 0,
+      "bundleFail": 0,
+      "renderOk": 7,
+      "needsParent": 16,
+      "unstyled": 0,
+      "wrapped": 1,
+      "rate": 0.23333333333333334,
+      "seconds": 177.582,
+      "timings": {
+        "diff": 36,
+        "bundle": 134361,
+        "render": 41252,
+        "rules": 89
+      },
+      "outputMB": 148.8,
+      "bundleMB": 117.9,
+      "wallSeconds": 184.672,
+      "failures": [
+        {
+          "name": "Breadcrumbs",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "DataTableDateFilter",
+          "kind": "error",
+          "why": "Cannot destructure property 'unsubscribe' of 'e.subscribe(...)' as it is undefined."
+        },
+        {
+          "name": "DataTableFacetedFilter",
+          "kind": "error",
+          "why": "Cannot destructure property 'unsubscribe' of 'e.subscribe(...)' as it is undefined."
+        },
+        {
+          "name": "DataTablePagination",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "DataTableSliderFilter",
+          "kind": "error",
+          "why": "Cannot destructure property 'unsubscribe' of 'e.subscribe(...)' as it is undefined."
+        },
+        {
+          "name": "DataTableToolbar",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'filter')"
+        },
+        {
+          "name": "DataTableViewOptions",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'filter')"
+        },
+        {
+          "name": "CheckboxField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "CheckboxGroupField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "ColorField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "ComboboxField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "DatePickerField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "DateRangeField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "FileUploadField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "OtpField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "RadioGroupField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "SelectField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "SliderField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "SwitchField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "TagsField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "TextField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "TextareaField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "ToggleGroupField",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        }
+      ]
+    },
+    {
+      "id": "material-kit",
+      "status": "ok",
+      "detected": 30,
+      "intendedFallback": 0,
+      "bundleFail": 2,
+      "renderOk": 17,
+      "needsParent": 6,
+      "unstyled": 5,
+      "wrapped": 3,
+      "rate": 0.5666666666666667,
+      "seconds": 105.864,
+      "timings": {
+        "diff": 1067,
+        "bundle": 45888,
+        "render": 57002,
+        "rules": 81
+      },
+      "outputMB": 121.1,
+      "bundleMB": 101.8,
+      "wallSeconds": 106.467,
+      "failures": [
+        {
+          "name": "EmotionCacheProvider",
+          "kind": "bundle",
+          "why": "E_MODULE_NOT_FOUND"
+        },
+        {
+          "name": "CustomThemeProvider",
+          "kind": "bundle",
+          "why": "E_MODULE_NOT_FOUND"
+        },
+        {
+          "name": "Page",
+          "kind": "needs_parent",
+          "why": "UserProvider"
+        },
+        {
+          "name": "Page",
+          "kind": "needs_parent",
+          "why": "UserProvider"
+        },
+        {
+          "name": "Page",
+          "kind": "needs_parent",
+          "why": "UserProvider"
+        },
+        {
+          "name": "AuthGuard",
+          "kind": "needs_parent",
+          "why": "UserProvider"
+        },
+        {
+          "name": "GuestGuard",
+          "kind": "unstyled",
+          "why": ""
+        },
+        {
+          "name": "LocalizationProvider",
+          "kind": "unstyled",
+          "why": ""
+        },
+        {
+          "name": "Logo",
+          "kind": "unstyled",
+          "why": ""
+        },
+        {
+          "name": "DynamicLogo",
+          "kind": "unstyled",
+          "why": ""
+        },
+        {
+          "name": "NoSsr",
+          "kind": "unstyled",
+          "why": ""
+        },
+        {
+          "name": "MainNav",
+          "kind": "needs_parent",
+          "why": "UserProvider"
+        },
+        {
+          "name": "UserPopover",
+          "kind": "needs_parent",
+          "why": "UserProvider"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,194 @@
+{
+  "exclude": "(^|/)(assets|icons?)/|/icon",
+  "repos": [
+    {
+      "id": "commerce",
+      "repo": "vercel/commerce",
+      "commit": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21",
+      "root": ".",
+      "install": "npx -y pnpm@9 install --frozen-lockfile --ignore-scripts",
+      "note": "커머스 · Next 15 canary · 서버 액션",
+      "group": "regression"
+    },
+    {
+      "id": "subscription-payments",
+      "repo": "vercel/nextjs-subscription-payments",
+      "commit": "bdd0813206e47e6b218d42f15a7976c8a0d3c3eb",
+      "root": ".",
+      "install": "npx -y pnpm@9 install --frozen-lockfile --ignore-scripts",
+      "note": "결제 SaaS · Next 14 · Supabase",
+      "group": "regression"
+    },
+    {
+      "id": "taxonomy",
+      "repo": "shadcn-ui/taxonomy",
+      "commit": "298a8857c7128a0d121e7f699dfd729f23b3966d",
+      "root": ".",
+      "install": "npx -y pnpm@8 install --frozen-lockfile --ignore-scripts",
+      "note": "블로그 · Next 13 · t3-env",
+      "group": "regression"
+    },
+    {
+      "id": "ai-chatbot",
+      "repo": "vercel/ai-chatbot",
+      "commit": "a8989b522fa3672a2ae52f053105e40993b36ca1",
+      "root": ".",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "AI 챗 · Next 16 · ai-elements",
+      "group": "regression"
+    },
+    {
+      "id": "saas-stripe-starter",
+      "repo": "mickasmt/next-saas-stripe-starter",
+      "commit": "c6df229ae73c207e87356d5e592779c511a9b56d",
+      "root": ".",
+      "install": "npx -y pnpm@9 install --frozen-lockfile --ignore-scripts",
+      "note": "결제 SaaS · Next 16 · Better Auth",
+      "group": "regression"
+    },
+    {
+      "id": "shadcn-dashboard",
+      "repo": "Kiranism/next-shadcn-dashboard-starter",
+      "commit": "29ab64bf87133b9126421a6fe0a8ec32d0ac242a",
+      "root": ".",
+      "install": "npm install --ignore-scripts --no-audit --no-fund --loglevel=error",
+      "note": "대시보드 · Next 16 · nuqs",
+      "group": "regression"
+    },
+    {
+      "id": "bulletproof-vite",
+      "repo": "alan2207/bulletproof-react",
+      "commit": "9506629ed003a561c6627735480cce4994244bb4",
+      "root": "apps/react-vite",
+      "install": "rm -f yarn.lock && npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
+      "note": "Vite · React Router · React Query",
+      "group": "regression"
+    },
+    {
+      "id": "tablecn",
+      "repo": "sadmann7/tablecn",
+      "commit": "cbef5ae14134a2149c4bfab696c0425b46658fb3",
+      "root": ".",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "데이터 테이블 · Next 16",
+      "group": "regression"
+    },
+    {
+      "id": "shadcn-admin",
+      "repo": "satnaing/shadcn-admin",
+      "commit": "de00d9aecf83d50a2aba9770fdf25c4811b39281",
+      "root": ".",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "어드민 · Vite · TanStack Router",
+      "group": "regression"
+    },
+    {
+      "id": "saas-starter",
+      "repo": "nextjs/saas-starter",
+      "commit": "6e33e58b1e553a41fe22e6b941a7229a002de361",
+      "root": ".",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "SaaS · Next 15 · Drizzle",
+      "group": "regression"
+    },
+    {
+      "id": "next-learn",
+      "repo": "vercel/next-learn",
+      "commit": "bb2558441a6673ab76c89914c25018bffa27a2ba",
+      "root": "dashboard/final-example",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "대시보드 · Tailwind v3",
+      "group": "regression"
+    },
+    {
+      "id": "next-boilerplate",
+      "repo": "ixartz/Next-js-Boilerplate",
+      "commit": "c950a478bef73b5cab00adaaee7549d8538ee677",
+      "root": ".",
+      "install": "npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
+      "note": "Next 16 · next-intl · Clerk",
+      "group": "regression"
+    },
+    {
+      "id": "platforms",
+      "repo": "vercel/platforms",
+      "commit": "ec12e65709c8263dd3462c4d33261851b8a3157d",
+      "root": ".",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "멀티테넌트 · Next 16",
+      "group": "regression"
+    },
+    {
+      "id": "react-shadcn-dashboard",
+      "repo": "Kiranism/react-shadcn-dashboard-starter",
+      "commit": "1a5322ce7c6a6cb324077e0cf5c9ca63d91034b2",
+      "root": ".",
+      "install": "pnpm install --ignore-scripts",
+      "note": "Vite · TanStack Form",
+      "group": "regression"
+    },
+    {
+      "id": "material-kit",
+      "repo": "devias-io/material-kit-react",
+      "commit": "6423e1a2f092c50d7e1e22f3e43344df02af41de",
+      "root": ".",
+      "install": "npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
+      "note": "MUI · Next 15",
+      "group": "regression"
+    },
+    {
+      "id": "portfolio",
+      "repo": "samirajaj/portfolio",
+      "commit": "4506e59e6b3595749c53de4763c4baea02cdab58",
+      "root": ".",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "포트폴리오 · Next 16 · next-intl · 다크모드",
+      "group": "validation"
+    },
+    {
+      "id": "bulletproof-next-app",
+      "repo": "alan2207/bulletproof-react",
+      "commit": "9506629ed003a561c6627735480cce4994244bb4",
+      "root": "apps/nextjs-app",
+      "install": "rm -f yarn.lock && npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
+      "note": "모노레포 · Next 14 App Router",
+      "group": "validation"
+    },
+    {
+      "id": "bulletproof-next-pages",
+      "repo": "alan2207/bulletproof-react",
+      "commit": "9506629ed003a561c6627735480cce4994244bb4",
+      "root": "apps/nextjs-pages",
+      "install": "rm -f yarn.lock && npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
+      "note": "모노레포 · Next 14 Pages Router",
+      "group": "validation"
+    },
+    {
+      "id": "tanstacked",
+      "repo": "mohmmedraad/TanStacked",
+      "commit": "48613013dc832d460aa55323493c5417cde24aef",
+      "root": ".",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "Rsbuild · TanStack Router",
+      "group": "validation"
+    },
+    {
+      "id": "shadcn-landing",
+      "repo": "shadcnstore/shadcn-dashboard-landing-template",
+      "commit": "89c1565641cf0ee75d3ce57592dc863b7bfb541f",
+      "root": ".",
+      "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
+      "note": "대시보드+랜딩 · Next 16 · Recharts · RHF",
+      "group": "validation"
+    },
+    {
+      "id": "nextjs-starter-kit",
+      "repo": "aceiny/NextJs-Starter-Kit",
+      "commit": "2f4384d357876921fe14c4721355b5734a5d2564",
+      "root": ".",
+      "install": "rm -f yarn.lock && npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
+      "note": "Next 16 · Zustand · React Query · 에디터",
+      "group": "validation"
+    }
+  ]
+}

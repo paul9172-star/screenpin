@@ -157,6 +157,11 @@ describe('renderComment', () => {
       components: [{ ...base.components[0]!, render: { checked: true, failed: [], blank: [], wrappedBy: 'Popover' } }],
     });
     expect(wrapped).toContain('✅ 렌더됨 · `Popover` 안에서');
+    const bare = renderComment({
+      ...base,
+      components: [{ ...base.components[0]!, render: { checked: true, failed: [], blank: [], unstyled: true } }],
+    });
+    expect(bare).toContain('⚠️ 스타일 미적용 의심');
     const alone = renderComment({
       ...base,
       components: [

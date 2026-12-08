@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { type ComponentStates, canonical } from '@screenproof/core';
@@ -58,8 +59,12 @@ const RESOLVE_TRIES = [
 ];
 
 /**
- * Next accepts `plugins: ['@tailwindcss/postcss']` (names as strings); Vite's loader rejects that form and the
- * error escaped as a crash. Load that shape ourselves; anything else keeps Vite's own loading from the project root.
+ * Load the project's PostCSS plugins ourselves, fresh for every build.
+ * - Next accepts `plugins: ['@tailwindcss/postcss']` (names as strings); Vite's loader rejects that form.
+ * - @tailwindcss/postcss caches its compile per input file inside the module; a second build in the same
+ *   process got an empty stylesheet, so every component after the first rendered without styles.
+ *   Requiring CommonJS plugins with a cleared require cache gives each build its own instance.
+ * Shapes we cannot read (a function, plugin instances) keep Vite's own loading from the project root.
  */
 async function postcssConfig(ctx: ProjectContext): Promise<string | { plugins: any[] }> {
   const file = ['postcss.config.mjs', 'postcss.config.js', 'postcss.config.cjs']
@@ -73,19 +78,27 @@ async function postcssConfig(ctx: ProjectContext): Promise<string | { plugins: a
   } catch {
     return ctx.root;
   }
-  const list = cfg?.plugins;
-  if (!Array.isArray(list) || !list.some((p) => typeof p === 'string' || Array.isArray(p))) return ctx.root;
+  const raw = cfg?.plugins;
+  let entries: [string, unknown][] = [];
+  if (Array.isArray(raw)) {
+    if (!raw.every((p) => typeof p === 'string' || (Array.isArray(p) && typeof p[0] === 'string'))) return ctx.root;
+    entries = raw.map((p) => (Array.isArray(p) ? [p[0], p[1]] : [p, undefined]));
+  } else if (raw && typeof raw === 'object') {
+    entries = Object.entries(raw).filter(([, opts]) => opts !== false);
+  } else return ctx.root;
+  const req = createRequire(path.join(ctx.root, 'package.json'));
   const plugins: any[] = [];
-  for (const entry of list) {
-    const [name, opts] = Array.isArray(entry) ? entry : [entry, undefined];
-    if (typeof name !== 'string') {
-      plugins.push(name);
-      continue;
-    }
+  for (const [name, opts] of entries) {
     const resolved = ctx.resolve(name);
     if (!resolved) continue;
-    const mod: any = await import(pathToFileURL(resolved).href);
-    const factory = mod.default ?? mod;
+    let mod: any;
+    try {
+      delete req.cache[resolved];
+      mod = req(resolved);
+    } catch {
+      mod = await import(pathToFileURL(resolved).href);
+    }
+    const factory = mod?.default ?? mod;
     plugins.push(typeof factory === 'function' ? factory(opts ?? {}) : factory);
   }
   return { plugins };

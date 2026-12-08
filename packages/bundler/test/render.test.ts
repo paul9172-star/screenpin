@@ -58,6 +58,7 @@ describe('renderStates', () => {
     expect(res[2]!.message).toContain('Cannot read properties');
     expect(res[3]!.message).toContain('late failure');
     expect(res[0]!.screenshot).toBe('shots/default.png');
+    expect(res[0]!.styleRules).toBe(0);
     expect(fs.existsSync(path.join(dir, 'shots/error.png'))).toBe(true);
   }, 60_000);
 
@@ -76,4 +77,33 @@ describe('renderStates', () => {
     expect(res.map((r) => r.status)).toEqual(['error', 'error']);
     expect(res[0]!.message).toContain('Invalid environment variables');
   });
+
+  it('gives up on a page stuck in an endless loop instead of hanging the run', async (ctx) => {
+    if (!rb) {
+      ctx.skip();
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-render-'));
+    const html = path.join(dir, 'index.html');
+    fs.writeFileSync(
+      html,
+      `<!DOCTYPE html><html><body><div id="root"><div id="artifact-root"></div></div><script>
+window.__ARTIFACT__ = { status: 'mounted', state: 'default' };
+window.__SP_SET_STATE__ = () => { for (;;) {} };
+</script></body></html>`,
+    );
+    const t0 = Date.now();
+    const res = await renderStates(rb, html, ['default', 'empty'], { settleMs: 50, timeoutMs: 3000 });
+    expect(Date.now() - t0).toBeLessThan(15_000);
+    expect(res.map((r) => r.status)).toEqual(['error', 'error']);
+    expect(res[0]!.message).toContain('시간 초과');
+    // the next bundle still renders (the browser survived or was replaced)
+    const ok = path.join(dir, 'ok.html');
+    fs.writeFileSync(
+      ok,
+      `<!DOCTYPE html><html><body><div id="root"><div id="artifact-root"><p>hi</p></div></div><script>window.__ARTIFACT__ = { status: 'mounted', state: 'default' }; window.__SP_SET_STATE__ = () => {};</script></body></html>`,
+    );
+    const again = await renderStates(rb, ok, ['default'], { settleMs: 50 });
+    expect(again[0]!.status).toBe('ok');
+  }, 60_000);
 });

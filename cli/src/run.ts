@@ -93,6 +93,8 @@ export type ManifestComponent = {
   error: { code: string; message: string } | null;
   warnings: string[];
   render: { checked: boolean; states: StateRender[] };
+  /** rendered without the app's styles (few CSS rules in a project that has Tailwind or a global stylesheet) */
+  unstyled?: boolean;
   /** compound piece rendered inside this parent (e.g. PopoverTrigger inside Popover) */
   wrapped_by?: string;
   /** compound piece that needs a parent we could not supply: shown as "단독 렌더 불가" */
@@ -350,6 +352,10 @@ async function runInner(o: RunOptions): Promise<number> {
    * names, bundle again inside it, and keep that result when the default state renders; otherwise say so plainly.
    */
   const appProviders = ctx.reactVersion ? layoutProviders(ctx) : [];
+  // Tailwind alone emits a few hundred rules; under this the app's CSS almost certainly did not load
+  const UNSTYLED_RULES = 20;
+  const expectsStyles =
+    Boolean(ctx.globalCss) || ['tailwindcss', '@tailwindcss/postcss', '@tailwindcss/vite'].some((d) => ctx.has(d));
   const NEEDS_PROVIDER = /(provider|adapter|context)/i;
   /**
    * A piece that needs a parent (`PopoverTrigger` must be used within `Popover`) or an app-wide provider
@@ -455,6 +461,12 @@ async function runInner(o: RunOptions): Promise<number> {
           for (const r of res.filter((y) => y.status === 'error'))
             log(`     ✗ ${r.state}: ${(r.message ?? '').slice(0, 140)}`);
           await retryInParent(x, rb, html, log);
+          const rules = x.render.states.find((r) => r.status === 'ok')?.styleRules;
+          if (rules !== undefined && rules < UNSTYLED_RULES && expectsStyles) {
+            x.unstyled = true;
+            x.warnings.push(`CSS 규칙이 ${rules}개뿐이라 스타일 없이 그려진 것 같습니다`);
+            log(`     ⚠ 스타일 없이 그려진 것 같습니다 (CSS 규칙 ${rules}개)`);
+          }
           flushRender(i, buf);
         });
       } finally {
@@ -530,6 +542,7 @@ async function runInner(o: RunOptions): Promise<number> {
             failed: x.render.states.filter((r) => r.status === 'error').map((r) => r.state),
             needsParent: x.needs_parent,
             wrappedBy: x.wrapped_by,
+            unstyled: x.unstyled,
             blank: x.render.states.filter((r) => r.status === 'blank').map((r) => r.state),
           }
         : undefined,
