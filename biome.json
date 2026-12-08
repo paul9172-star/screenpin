@@ -16,7 +16,8 @@
       "pnpm-lock.yaml",
       "**/dist",
       "tools/corpus/baseline.json",
-      "tools/corpus/results/**"
+      "tools/corpus/results/**",
+      "apps/viewer/src/ui/assets.generated.ts"
     ]
   },
   "formatter": {
