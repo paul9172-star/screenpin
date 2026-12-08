@@ -141,6 +141,12 @@ describe('renderComment', () => {
     expect(body).toContain('렌더 확인 생략: Chrome 없음');
   });
 
+  it('links the hosted viewer when there is one', () => {
+    const body = renderComment({ ...base, viewerUrl: 'https://v.test/r/x?t=1' });
+    expect(body).toContain('[뷰어에서 검수하기](https://v.test/r/x?t=1)');
+    expect(body).not.toContain('HTML을 브라우저로 열면');
+  });
+
   it('marks a clean render', () => {
     const body = renderComment({
       ...base,

@@ -48,6 +48,8 @@ export type CommentInput = {
   history?: string[];
   /** e.g. "Chrome 131.0" when render checks ran, or the reason they were skipped */
   renderNote?: { checked: boolean; text: string };
+  /** hosted viewer link for the whole run */
+  viewerUrl?: string;
   /** the project's screenproof.config file, when it has one */
   configFile?: string;
   version: string;
@@ -147,10 +149,15 @@ export function renderComment(c: CommentInput): string {
         : `> 🧩 ${what}: 프로젝트 루트에 \`screenproof.config.ts\`를 두고 ${how} 지정하면 함께 그릴 수 있어요.`,
     );
   }
-  if (c.artifactsUrl || ready)
+  if (c.viewerUrl)
     parts.push(
       '',
-      `> 📦 HTML을 브라우저로 열면 아래쪽 툴바(키보드 1~5)로 기본·로딩·빈값·에러·긴 글 상태를 바꿔 볼 수 있어요.${c.artifactsUrl ? ` [워크플로 아티팩트](${c.artifactsUrl})에서 받으세요.` : ''} (호스팅 뷰어는 3주차)`,
+      `> 🔗 **[뷰어에서 검수하기](${c.viewerUrl})** — 상태 5종·모바일을 바꿔 보고, 화면에 핀을 찍어 코멘트를 남기면 이 PR에 댓글로 달려요. 디자이너·기획자는 뷰어의 "게스트 초대"로 부르세요.`,
+    );
+  else if (c.artifactsUrl || ready)
+    parts.push(
+      '',
+      `> 📦 HTML을 브라우저로 열면 아래쪽 툴바(키보드 1~5)로 기본·로딩·빈값·에러·긴 글 상태를 바꿔 볼 수 있어요.${c.artifactsUrl ? ` [워크플로 아티팩트](${c.artifactsUrl})에서 받으세요.` : ''}`,
     );
 
   if (c.checklist?.length) {

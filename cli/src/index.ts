@@ -25,6 +25,7 @@ run 옵션:
   --no-render         헤드리스 Chrome 렌더 확인을 건너뜀
   --keep              하네스 작업 폴더를 남김 (디버깅)
   --cache-dir <dir>   바뀌지 않은 컴포넌트의 번들·렌더 결과를 재사용 (같은 PR의 재실행)
+  --upload <url>      호스팅 뷰어에 올리고 코멘트에 뷰어 링크를 답니다 (SCREENPROOF_UPLOAD_TOKEN 필요)
 `;
 
 async function main(): Promise<number> {
@@ -60,6 +61,7 @@ async function main(): Promise<number> {
         json: { type: 'boolean', default: false },
         keep: { type: 'boolean', default: false },
         'cache-dir': { type: 'string' },
+        upload: { type: 'string' },
         'no-render': { type: 'boolean', default: false },
       },
     });
@@ -79,6 +81,7 @@ async function main(): Promise<number> {
       json: values.json!,
       keep: values.keep!,
       cacheDir: values['cache-dir'] ?? process.env.SCREENPROOF_CACHE_DIR,
+      upload: values.upload ?? process.env.SCREENPROOF_VIEWER_URL,
       render: !values['no-render'],
     });
   }
