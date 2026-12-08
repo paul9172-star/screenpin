@@ -242,6 +242,20 @@ export default function L({ children }: any) {
   });
 });
 
+describe('global css', () => {
+  it('follows the stylesheet the root layout imports, before guessing fixed paths', () => {
+    const dir = tmp({
+      'package.json': '{}',
+      'app/globals.css': '/* not used */',
+      'app/ui/global.css': 'body{}',
+      'app/layout.tsx':
+        "import '@/app/ui/global.css';\nimport s from './x.module.css';\nexport default function L() { return null }",
+      'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }',
+    });
+    expect(loadProject(dir).globalCss).toBe(path.join(fs.realpathSync(dir), 'app/ui/global.css'));
+  });
+});
+
 describe('fallbackHtml', () => {
   it('states the reason and escapes user text', () => {
     const html = fallbackHtml({
