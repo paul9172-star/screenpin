@@ -45,6 +45,9 @@ jobs:
       - name: Generate artifacts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # hosted viewer (docs/DEPLOY.md): uploads only when both are set, otherwise links the artifact zip
+          SCREENPROOF_VIEWER_URL: ${{ vars.SCREENPROOF_VIEWER_URL }}
+          SCREENPROOF_UPLOAD_TOKEN: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
         run: |
           node cli/bin/screenproof.mjs run \
             --root examples/demo-next \

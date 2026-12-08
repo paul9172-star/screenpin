@@ -76,6 +76,10 @@ export default function Decorator({ children, state }: { children: React.ReactNo
 
 PR 코멘트에 "🧩 단독 렌더 불가"나 "⚠️ 스타일 미적용 의심"이 나오면 이 파일로 해결할 수 있습니다.
 
+## 호스팅 뷰어
+
+`apps/viewer`는 Cloudflare Workers·R2·D1로 도는 뷰어입니다. `--upload <뷰어 주소>`(또는 `SCREENPROOF_VIEWER_URL`)와 `SCREENPROOF_UPLOAD_TOKEN`을 주면 결과를 올리고, PR 코멘트에 뷰어 링크를 답니다. 뷰어에서 상태 5종·모바일을 바꿔 보고, 화면에 핀을 찍어 코멘트를 남기면 PR 댓글로도 달립니다. 배포 방법은 [`docs/DEPLOY.md`](docs/DEPLOY.md)를 보세요.
+
 ## 같은 PR의 재실행 캐시
 
 `--cache-dir <dir>`을 주면 지난 실행 이후 바뀌지 않은 컴포넌트(파일과 그 import 전체, lock 파일, 설정, 전역 CSS, 레이아웃이 같은 경우)의 번들과 렌더 결과를 재사용합니다. GitHub Actions에서는 `actions/cache`로 PR별로 보관합니다(`.github/workflows/screenproof.yml` 참고). 18개 컴포넌트 레포에서 재실행이 47초에서 4초로 줄었습니다.

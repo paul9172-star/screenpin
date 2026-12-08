@@ -52,6 +52,7 @@ import {
 } from '@screenproof/github';
 import { Project, type SourceFile, ts } from 'ts-morph';
 import { type CacheMeta, cacheKey, restore, store } from './cache';
+import { uploadRun } from './upload';
 
 export const VERSION = '0.1.0';
 
@@ -73,6 +74,8 @@ export type RunOptions = {
   /** reuse bundles of components unchanged since the last run (same PR), keyed by content */
   cacheDir?: string;
   previewUrl?: string;
+  /** hosted viewer API (apps/viewer); the upload token comes from SCREENPROOF_UPLOAD_TOKEN */
+  upload?: string;
   /** open each bundle in headless Chrome and check every state (default true) */
   render?: boolean;
 };
@@ -564,6 +567,29 @@ async function runInner(o: RunOptions): Promise<number> {
   log(`▸ artifacts → ${outRoot}`);
   for (const x of manifest.components) if (x.bundle) log(`  · ${x.display_name}: ${path.join(outRoot, x.bundle.path)}`);
 
+  // hosted viewer: one link per run instead of "download the artifact zip". A failed upload never fails the run.
+  let viewerUrl: string | undefined;
+  const uploadToken = process.env.SCREENPROOF_UPLOAD_TOKEN;
+  if (o.upload && uploadToken && manifest.components.length) {
+    try {
+      const up = await uploadRun({
+        api: o.upload,
+        token: uploadToken,
+        repo: repo ?? 'local/repo',
+        pr: o.pr ?? 0,
+        sha: headSha,
+        outRoot,
+        manifest,
+      });
+      viewerUrl = up.viewerUrl;
+      log(
+        `▸ viewer: ${up.files}개 파일 (${(up.bytes / 1024 / 1024).toFixed(1)}MB) 업로드 → ${viewerUrl.split('?')[0]}`,
+      );
+    } catch (e) {
+      log(`⚠ 뷰어 업로드를 건너뜁니다: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+    }
+  } else if (o.upload && !uploadToken) log('⚠ --upload에는 SCREENPROOF_UPLOAD_TOKEN 환경변수가 필요합니다');
+
   if (o.comment || o.dryRun) {
     const runUrl =
       process.env.GITHUB_RUN_ID && process.env.GITHUB_REPOSITORY
@@ -600,9 +626,15 @@ async function runInner(o: RunOptions): Promise<number> {
           : undefined,
       states:
         x.status === 'ready' ? x.state_coverage.map((c) => ({ state: c.state, effective: c.effective })) : undefined,
-      link: x.status === 'fallback' ? o.previewUrl : runUrl,
-      linkLabel:
-        x.status === 'fallback'
+      // route groups put parentheses in ids, which would end a markdown link early
+      link: viewerUrl
+        ? `${viewerUrl}#c=${encodeURIComponent(x.id).replace(/\(/g, '%28').replace(/\)/g, '%29')}`
+        : x.status === 'fallback'
+          ? o.previewUrl
+          : runUrl,
+      linkLabel: viewerUrl
+        ? '뷰어에서 보기'
+        : x.status === 'fallback'
           ? o.previewUrl
             ? 'Preview에서 보기'
             : undefined
@@ -621,6 +653,7 @@ async function runInner(o: RunOptions): Promise<number> {
       omitted: omitted.length,
       artifactsUrl: runUrl,
       history,
+      viewerUrl,
       renderNote,
       configFile: ctx.config ? path.relative(projectRoot, ctx.config.file) : undefined,
       checklist: manifest.checklist.map((f) => {
