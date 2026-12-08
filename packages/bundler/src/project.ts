@@ -11,6 +11,8 @@ export type ProjectContext = {
   reactVersion: string | null;
   reactMajor: number;
   aliases: Alias[];
+  /** tsconfig `baseUrl`, absolute, when the project sets one (bare imports like `components/x` resolve from it) */
+  baseUrl: string | null;
   globalCss: string | null;
   has(name: string): boolean;
   installed(name: string): string | null;
@@ -56,6 +58,16 @@ export function readJsonLoose(file: string): any {
     i++;
   }
   return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
+}
+
+export function tsconfigBaseUrl(root: string): string | null {
+  for (const name of ['tsconfig.json', 'jsconfig.json']) {
+    const file = path.join(root, name);
+    if (!fs.existsSync(file)) continue;
+    const baseUrl = readJsonLoose(file).compilerOptions?.baseUrl;
+    return typeof baseUrl === 'string' ? path.resolve(root, baseUrl) : null;
+  }
+  return null;
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -121,6 +133,7 @@ export function loadProject(rootArg: string): ProjectContext {
     reactVersion,
     reactMajor: reactVersion ? Number(reactVersion.split('.')[0]) : 0,
     aliases: tsconfigAliases(root),
+    baseUrl: tsconfigBaseUrl(root),
     globalCss: GLOBAL_CSS.map((c) => path.join(root, c)).find((f) => fs.existsSync(f)) ?? null,
     has: (name) => Object.hasOwn(deps, name),
     installed,

@@ -8,7 +8,9 @@ import {
   loadProject,
   readJsonLoose,
   rewriteNextFont,
+  serverActionStub,
   tsconfigAliases,
+  tsconfigBaseUrl,
   writeHarness,
 } from '../src';
 
@@ -38,6 +40,32 @@ describe('tsconfig', () => {
     const [wild, exact] = tsconfigAliases(dir);
     expect('@/lib/x'.replace(wild!.find, wild!.replacement)).toBe(`${path.join(dir, 'src')}/lib/x`);
     expect(exact!.find.test('~ui')).toBe(true);
+  });
+});
+
+describe('tsconfigBaseUrl', () => {
+  it('returns the absolute baseUrl only when the project sets one', () => {
+    const withBase = tmp({ 'tsconfig.json': '{ "compilerOptions": { "baseUrl": "src" } }' });
+    expect(tsconfigBaseUrl(withBase)).toBe(path.join(withBase, 'src'));
+    const without = tmp({ 'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }' });
+    expect(tsconfigBaseUrl(without)).toBeNull();
+    expect(tsconfigBaseUrl(tmp({}))).toBeNull();
+  });
+});
+
+describe('serverActionStub', () => {
+  it('turns a "use server" module into no-op exports with the same names', () => {
+    const out = serverActionStub(
+      "// actions\n'use server';\nimport { db } from './db';\nexport async function save() {}\nexport const remove = async () => {};\nconst a = 1;\nexport { a as renamed };\nexport default async function main() {}",
+    )!;
+    for (const name of ['save', 'remove', 'renamed']) expect(out).toContain(`export const ${name} = __noop;`);
+    expect(out).toContain('export default __noop;');
+    expect(out).not.toContain('./db');
+  });
+
+  it('leaves ordinary modules and inline directives alone', () => {
+    expect(serverActionStub('export const x = 1;')).toBeNull();
+    expect(serverActionStub("export function f() { 'use server'; }")).toBeNull();
   });
 });
 

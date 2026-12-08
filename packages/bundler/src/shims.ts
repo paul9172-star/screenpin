@@ -1,3 +1,4 @@
+import { isServerActionFile } from '@screenproof/core';
 /**
  * Stand-ins for Next.js modules that need the framework runtime.
  * Written into each harness folder (inside the user's project) so their `react` import
@@ -84,4 +85,29 @@ export function rewriteNextFont(code: string): string | null {
     (_, n: string) => `const ${n} = ${FONT_STUB};`,
   );
   return out === code ? null : out;
+}
+
+/**
+ * Replace a `"use server"` module with no-op async functions of the same export names, so a client form
+ * that imports its action still renders. Returns null when the module is not a server-action file.
+ */
+export function serverActionStub(code: string): string | null {
+  if (!isServerActionFile(code)) return null;
+  const names = new Set<string>();
+  for (const m of code.matchAll(/export\s+(?:async\s+)?function\*?\s+([A-Za-z_$][\w$]*)/g)) names.add(m[1]!);
+  for (const m of code.matchAll(/export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) names.add(m[1]!);
+  for (const m of code.matchAll(/export\s*\{([^}]*)\}/g))
+    for (const part of m[1]!.split(',')) {
+      const spec = part.trim();
+      if (!spec || /^type\s/.test(spec)) continue;
+      const name = spec
+        .split(/\s+as\s+/)
+        .pop()!
+        .trim();
+      if (name && name !== 'default') names.add(name);
+    }
+  const lines = ['const __noop = async () => undefined;'];
+  for (const n of names) lines.push(`export const ${n} = __noop;`);
+  if (/export\s+default\b/.test(code) || /\bas\s+default\b/.test(code)) lines.push('export default __noop;');
+  return lines.join('\n');
 }

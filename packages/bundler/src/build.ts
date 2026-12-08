@@ -8,7 +8,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 import { type BundleErrorCode, classifyBuildError } from './errors';
 import { type HarnessTarget, writeHarness } from './harness';
 import type { ProjectContext } from './project';
-import { SHIM_ALIAS, rewriteNextFont } from './shims';
+import { SHIM_ALIAS, rewriteNextFont, serverActionStub } from './shims';
 
 export const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
 
@@ -35,6 +35,62 @@ function nextFontPlugin(): Plugin {
       if (!/\.[cm]?[jt]sx?$/.test(id)) return null;
       const out = rewriteNextFont(code);
       return out ? { code: out, map: null } : null;
+    },
+  };
+}
+
+const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
+const RESOLVE_TRIES = [
+  '',
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mts',
+  '.mjs',
+  '/index.ts',
+  '/index.tsx',
+  '/index.js',
+  '/index.jsx',
+];
+
+/** A `"use server"` module becomes no-op functions: the action cannot run in an artifact, the form around it can render. */
+function serverActionPlugin(): Plugin {
+  return {
+    name: 'screenproof:server-actions',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!SOURCE_FILE.test(id) || id.includes('/node_modules/')) return null;
+      const out = serverActionStub(code);
+      return out ? { code: out, map: null } : null;
+    },
+  };
+}
+
+/** tsconfig `baseUrl` without `paths`: `import x from 'components/grid'` resolves from the baseUrl folder first, like tsc. */
+function baseUrlPlugin(baseUrl: string): Plugin {
+  const isFile = (f: string) => {
+    try {
+      return fs.statSync(f).isFile();
+    } catch {
+      return false;
+    }
+  };
+  return {
+    name: 'screenproof:baseurl',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!importer || importer.includes('/node_modules/')) return null;
+      if (
+        source.startsWith('.') ||
+        source.startsWith('/') ||
+        source.startsWith('\0') ||
+        /^[a-z][a-z0-9+.-]*:/i.test(source)
+      )
+        return null;
+      const candidate = path.join(baseUrl, source);
+      if (!RESOLVE_TRIES.some((ext) => isFile(candidate + ext))) return null;
+      return this.resolve(candidate, importer, { ...options, skipSelf: true });
     },
   };
 }
@@ -106,7 +162,14 @@ export async function bundleComponent(
             logLevel: 'silent',
             mode: 'production',
             publicDir: false,
-            plugins: [nextFontPlugin(), react(), ...plugins, viteSingleFile({ removeViteModuleLoader: true })],
+            plugins: [
+              nextFontPlugin(),
+              serverActionPlugin(),
+              ...(ctx.baseUrl ? [baseUrlPlugin(ctx.baseUrl)] : []),
+              react(),
+              ...plugins,
+              viteSingleFile({ removeViteModuleLoader: true }),
+            ],
             resolve: { alias: [...shimAliases, ...ctx.aliases], dedupe: ['react', 'react-dom'] },
             // Vite would turn every other process.env.X into undefined; route them to the harness stub instead
             define: { 'process.env.NODE_ENV': '"production"', 'process.env': 'globalThis.process.env' },

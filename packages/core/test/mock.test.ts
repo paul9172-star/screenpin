@@ -155,3 +155,11 @@ describe('generateStates', () => {
     expect(coverage.find((c) => c.state === 'loading')!.reason).toBe('props.isLoading=true');
   });
 });
+
+describe('format-sensitive strings', () => {
+  it('uses valid currency and locale values', () => {
+    expect(mockValue({ type: 'string' }, 'default', 'currencyCode')).toBe('USD');
+    expect(mockValue({ type: 'string' }, 'longText', 'currencyCode')).toBe('USD');
+    expect(mockValue({ type: 'string' }, 'default', 'locale')).toBe('ko-KR');
+  });
+});
