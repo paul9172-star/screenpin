@@ -151,6 +151,25 @@ describe('renderComment', () => {
     expect(body).toContain('렌더 확인: Chrome 143.0에서');
   });
 
+  it('labels compound pieces: rendered inside a parent, or needing one', () => {
+    const wrapped = renderComment({
+      ...base,
+      components: [{ ...base.components[0]!, render: { checked: true, failed: [], blank: [], wrappedBy: 'Popover' } }],
+    });
+    expect(wrapped).toContain('✅ 렌더됨 · `Popover` 안에서');
+    const alone = renderComment({
+      ...base,
+      components: [
+        {
+          ...base.components[0]!,
+          render: { checked: true, failed: ['default'], blank: [], needsParent: 'CartProvider' },
+        },
+      ],
+    });
+    expect(alone).toContain('🧩 단독 렌더 불가 (부모 `CartProvider` 필요)');
+    expect(alone).not.toContain('❌');
+  });
+
   it('lists the checklist with severity counts and code links', () => {
     const body = renderComment({
       ...base,

@@ -10,7 +10,10 @@ import { type HarnessTarget, writeHarness } from './harness';
 import type { ProjectContext } from './project';
 import { SHIM_ALIAS, rewriteNextFont, serverActionStub } from './shims';
 
-export const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
+/** Hard limit. Single-file bundles are mostly JS text and shrink to about a quarter with gzip on the CDN. */
+export const MAX_BUNDLE_BYTES = 15 * 1024 * 1024;
+/** Above this the artifact still ships, with a warning (slow to open in the viewer). */
+export const WARN_BUNDLE_BYTES = 5 * 1024 * 1024;
 
 export type BundleResult =
   | { ok: true; htmlPath: string; bytes: number; ms: number; warnings: string[] }
@@ -172,7 +175,13 @@ export async function bundleComponent(
             ],
             resolve: { alias: [...shimAliases, ...ctx.aliases], dedupe: ['react', 'react-dom'] },
             // Vite would turn every other process.env.X into undefined; route them to the harness stub instead
-            define: { 'process.env.NODE_ENV': '"production"', 'process.env': 'globalThis.process.env' },
+            // Vite turns process.env (and globalThis.process.env) into {}; send every form to the harness stub instead
+            define: {
+              'process.env.NODE_ENV': '"production"',
+              'process.env': 'globalThis.__SP_ENV__',
+              'global.process.env': 'globalThis.__SP_ENV__',
+              'globalThis.process.env': 'globalThis.__SP_ENV__',
+            },
             css: { postcss: ctx.root },
             build: {
               outDir: dist,
@@ -202,6 +211,8 @@ export async function bundleComponent(
     if (bytes > MAX_BUNDLE_BYTES) throw new Error(`E_BUNDLE_TOO_LARGE ${(bytes / 1024 / 1024).toFixed(1)}MB`);
     const html = fs.readFileSync(built, 'utf8');
     const warnings: string[] = [];
+    if (bytes > WARN_BUNDLE_BYTES)
+      warnings.push(`번들이 ${(bytes / 1024 / 1024).toFixed(1)}MB로 커서 뷰어에서 늦게 열릴 수 있습니다`);
     if (/<(script|link)[^>]+(src|href)=["']https?:/i.test(html))
       warnings.push('외부 URL을 참조하는 태그가 남아 있습니다');
     fs.mkdirSync(opts.outDir, { recursive: true });

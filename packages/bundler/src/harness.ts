@@ -4,7 +4,13 @@ import { type ComponentStates, STATE_LABELS, UI_STATES, generateStates } from '@
 import type { ProjectContext } from './project';
 import { SHIM_FILES } from './shims';
 
-export type HarnessTarget = { file: string; exportName: string; displayName: string };
+export type HarnessTarget = {
+  file: string;
+  exportName: string;
+  displayName: string;
+  /** render inside this parent (compound pieces such as PopoverTrigger need their Popover) */
+  wrap?: { from: string; exportName: string };
+};
 
 /** What the bundle embeds as `__states.json`. */
 export type HarnessStatesFile = {
@@ -36,7 +42,9 @@ const env = new Proxy(baseEnv, {
     typeof k === 'string' && !(k in t) && /^(NEXT_PUBLIC_|VITE_|PUBLIC_)/.test(k) ? placeholder(k) : (t as any)[k],
   has: (t, k) => k in t || (typeof k === 'string' && /^(NEXT_PUBLIC_|VITE_|PUBLIC_)/.test(k)),
 });
+g.__SP_ENV__ = env;
 g.process = g.process || { env };
+if (!g.process.env) g.process.env = env;
 g.global = g.global || g;
 // An artifact never reaches the network (CSP connect-src 'none'). Each state decides how requests end:
 // pending keeps data hooks loading, reject drives their error branch, empty answers with [].
@@ -164,6 +172,7 @@ ${imports.join('\n')}
 import RAW from './__states.json';
 import { mountToolbar } from './_toolbar';
 import * as Mod from ${JSON.stringify(target.file)};
+${target.wrap ? `import { ${target.wrap.exportName} as SpParent } from ${JSON.stringify(target.wrap.from)};` : ''}
 
 const Comp: any = (Mod as any)[${JSON.stringify(target.exportName)}] ?? (Mod as any).default;
 const w: any = window;
@@ -235,7 +244,7 @@ function Harness() {
   // key={state}: each state starts from a clean tree (fresh QueryClient, cleared error boundary)
   return (
     <Boundary key={state} state={state}>
-      ${open}<React.Suspense fallback={null}><div id="artifact-root" data-state={state}><Comp {...FIXTURES[state]!.props} /></div></React.Suspense>${close}
+      ${open}<React.Suspense fallback={null}><div id="artifact-root" data-state={state}>${target.wrap ? '<SpParent>' : ''}<Comp {...FIXTURES[state]!.props} />${target.wrap ? '</SpParent>' : ''}</div></React.Suspense>${close}
     </Boundary>
   );
 }

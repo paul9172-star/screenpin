@@ -1,5 +1,6 @@
 import { type JsxOpeningElement, type JsxSelfClosingElement, Node, type SourceFile, SyntaxKind } from 'ts-morph';
 import type { StateCoverage } from './mock';
+import { parentFromError } from './parent';
 
 export type Severity = 'high' | 'medium' | 'low';
 
@@ -344,7 +345,8 @@ export function runRules(ctx: RuleContext): Finding[] {
 
   // what the headless render saw
   for (const r of ctx.render ?? []) {
-    if (r.status === 'error')
+    // a compound piece rendered alone is a tool limit, not a bug in the product
+    if (r.status === 'error' && !parentFromError(r.message))
       add({
         id: 'render-error',
         severity: 'high',
