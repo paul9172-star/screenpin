@@ -109,6 +109,48 @@ const GLOBAL_CSS = [
   'src/App.css',
 ];
 
+const ENTRY_FILES = [
+  'src/app/layout.tsx',
+  'app/layout.tsx',
+  'src/app/layout.jsx',
+  'app/layout.jsx',
+  'src/app/layout.js',
+  'app/layout.js',
+  'src/pages/_app.tsx',
+  'pages/_app.tsx',
+  'src/pages/_app.jsx',
+  'pages/_app.jsx',
+  'src/main.tsx',
+  'src/main.jsx',
+  'src/index.tsx',
+  'src/index.jsx',
+];
+
+/**
+ * The global stylesheet the app itself imports from its root layout or entry (`import './ui/global.css'`).
+ * Guessing fixed paths misses layouts such as next-learn's `app/ui/global.css`, and the component then
+ * renders without any Tailwind styles while still "rendering fine".
+ */
+export function entryCss(root: string, aliases: Alias[]): string | null {
+  for (const rel of ENTRY_FILES) {
+    const file = path.join(root, rel);
+    if (!fs.existsSync(file)) continue;
+    const src = fs.readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/import\s+["']([^"']+\.css)["']/g)) {
+      let spec = m[1]!;
+      if (/\.module\.css$/.test(spec)) continue;
+      if (spec.startsWith('.')) spec = path.resolve(path.dirname(file), spec);
+      else {
+        const a = aliases.find((x) => x.find.test(spec));
+        if (!a) continue;
+        spec = spec.replace(a.find, a.replacement);
+      }
+      if (fs.existsSync(spec)) return spec;
+    }
+  }
+  return null;
+}
+
 export function loadProject(rootArg: string): ProjectContext {
   const root = canonical(rootArg);
   const pkgFile = path.join(root, 'package.json');
@@ -127,14 +169,16 @@ export function loadProject(rootArg: string): ProjectContext {
     return p ? (JSON.parse(fs.readFileSync(p, 'utf8')).version as string) : null;
   };
   const reactVersion = installed('react');
+  const aliases = tsconfigAliases(root);
   return {
     root,
     deps,
     reactVersion,
     reactMajor: reactVersion ? Number(reactVersion.split('.')[0]) : 0,
-    aliases: tsconfigAliases(root),
+    aliases,
     baseUrl: tsconfigBaseUrl(root),
-    globalCss: GLOBAL_CSS.map((c) => path.join(root, c)).find((f) => fs.existsSync(f)) ?? null,
+    globalCss:
+      entryCss(root, aliases) ?? GLOBAL_CSS.map((c) => path.join(root, c)).find((f) => fs.existsSync(f)) ?? null,
     has: (name) => Object.hasOwn(deps, name),
     installed,
     resolve,
