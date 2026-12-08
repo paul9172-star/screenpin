@@ -173,6 +173,18 @@ describe('renderComment', () => {
     });
     expect(alone).toContain('🧩 단독 렌더 불가 (부모 `CartProvider` 필요)');
     expect(alone).not.toContain('❌');
+    expect(alone).toContain('`screenproof.config.ts`를 두고 `decorator`에');
+    const withConfig = renderComment({
+      ...base,
+      configFile: 'screenproof.config.ts',
+      components: [
+        {
+          ...base.components[0]!,
+          render: { checked: true, failed: ['default'], blank: [], needsParent: 'CartProvider' },
+        },
+      ],
+    });
+    expect(withConfig).toContain('설정으로도 해결되지 않았어요');
   });
 
   it('lists the checklist with severity counts and code links', () => {

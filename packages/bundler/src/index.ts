@@ -1,4 +1,5 @@
 export * from './build';
+export * from './config';
 export * from './errors';
 export * from './fallback';
 export * from './harness';

@@ -1,18 +1,18 @@
 {
   "summary": {
-    "generated_at": "2026-12-08T06:28:37.438Z",
-    "screenproof": "c782590",
-    "repos": 4,
+    "generated_at": "2026-12-08T07:55:16.902Z",
+    "screenproof": "e88cba0",
+    "repos": 2,
     "crashes": 0,
     "setupFailed": 0,
-    "renderOk": 60,
-    "denominator": 90,
-    "rate": 0.6666666666666666,
-    "needsParent": 19,
+    "renderOk": 13,
+    "denominator": 36,
+    "rate": 0.3611111111111111,
+    "needsParent": 16,
     "unstyled": 0,
-    "bundleFail": 1,
-    "seconds": 309.8,
-    "outputMB": 168.5,
+    "bundleFail": 0,
+    "seconds": 175.5,
+    "outputMB": 113.1,
     "regressions": [],
     "note": "merged"
   },
@@ -20,6 +20,7 @@
     {
       "id": "commerce",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 10,
       "bundleFail": 0,
@@ -28,16 +29,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.9,
-      "seconds": 46.761,
+      "seconds": 45.288,
       "timings": {
-        "diff": 29,
-        "bundle": 13466,
-        "render": 31445,
-        "rules": 53
+        "diff": 35,
+        "bundle": 13490,
+        "render": 31267,
+        "rules": 43
       },
       "outputMB": 7,
       "bundleMB": 5.2,
-      "wallSeconds": 51.901,
+      "wallSeconds": 46.655,
       "failures": [
         {
           "name": "AddToCart",
@@ -54,6 +55,7 @@
     {
       "id": "subscription-payments",
       "status": "ok",
+      "withConfig": false,
       "detected": 26,
       "intendedFallback": 4,
       "bundleFail": 0,
@@ -62,16 +64,16 @@
       "unstyled": 0,
       "wrapped": 1,
       "rate": 0.9090909090909091,
-      "seconds": 48.487,
+      "seconds": 47.431,
       "timings": {
-        "diff": 33,
-        "bundle": 15357,
-        "render": 31510,
-        "rules": 38
+        "diff": 27,
+        "bundle": 15808,
+        "render": 31105,
+        "rules": 46
       },
-      "outputMB": 6,
+      "outputMB": 6.1,
       "bundleMB": 4,
-      "wallSeconds": 57.725,
+      "wallSeconds": 49.649,
       "failures": [
         {
           "name": "Pricing",
@@ -88,6 +90,7 @@
     {
       "id": "taxonomy",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 12,
       "bundleFail": 1,
@@ -96,16 +99,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.8333333333333334,
-      "seconds": 37.009,
+      "seconds": 39.531,
       "timings": {
-        "diff": 36,
-        "bundle": 14296,
-        "render": 21023,
-        "rules": 57
+        "diff": 42,
+        "bundle": 17086,
+        "render": 21791,
+        "rules": 47
       },
-      "outputMB": 6.7,
-      "bundleMB": 4.8,
-      "wallSeconds": 46.679,
+      "outputMB": 7.2,
+      "bundleMB": 5.3,
+      "wallSeconds": 43.376,
       "failures": [
         {
           "name": "GuidesPage",
@@ -127,6 +130,7 @@
     {
       "id": "ai-chatbot",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 0,
       "bundleFail": 0,
@@ -135,16 +139,16 @@
       "unstyled": 0,
       "wrapped": 8,
       "rate": 0.8666666666666667,
-      "seconds": 309.72,
+      "seconds": 270.799,
       "timings": {
-        "diff": 34,
-        "bundle": 161472,
-        "render": 146164,
-        "rules": 58
+        "diff": 29,
+        "bundle": 135202,
+        "render": 134990,
+        "rules": 49
       },
-      "outputMB": 138.4,
-      "bundleMB": 120.9,
-      "wallSeconds": 310.027,
+      "outputMB": 115.6,
+      "bundleMB": 113.5,
+      "wallSeconds": 273.195,
       "failures": [
         {
           "name": "Conversation",
@@ -171,6 +175,7 @@
     {
       "id": "saas-stripe-starter",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 14,
       "bundleFail": 0,
@@ -179,16 +184,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.875,
-      "seconds": 55.377,
+      "seconds": 49.212,
       "timings": {
-        "diff": 54,
-        "bundle": 33367,
-        "render": 19723,
-        "rules": 63
+        "diff": 32,
+        "bundle": 29379,
+        "render": 19242,
+        "rules": 68
       },
       "outputMB": 11.1,
       "bundleMB": 7,
-      "wallSeconds": 55.567,
+      "wallSeconds": 52.756,
       "failures": [
         {
           "name": "PrivacyPage",
@@ -205,6 +210,7 @@
     {
       "id": "shadcn-dashboard",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 15,
       "bundleFail": 0,
@@ -213,16 +219,16 @@
       "unstyled": 0,
       "wrapped": 2,
       "rate": 0.8666666666666667,
-      "seconds": 92.047,
+      "seconds": 81.219,
       "timings": {
-        "diff": 40,
-        "bundle": 51286,
-        "render": 38930,
-        "rules": 24
+        "diff": 28,
+        "bundle": 44736,
+        "render": 35920,
+        "rules": 27
       },
       "outputMB": 9.8,
       "bundleMB": 8.3,
-      "wallSeconds": 92.597,
+      "wallSeconds": 81.867,
       "failures": [
         {
           "name": "AppSidebar",
@@ -239,24 +245,25 @@
     {
       "id": "bulletproof-vite",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 0,
       "bundleFail": 0,
-      "renderOk": 19,
+      "renderOk": 20,
       "needsParent": 2,
       "unstyled": 0,
       "wrapped": 5,
-      "rate": 0.6333333333333333,
-      "seconds": 120.146,
+      "rate": 0.6666666666666666,
+      "seconds": 90.817,
       "timings": {
-        "diff": 37,
-        "bundle": 58726,
-        "render": 59403,
-        "rules": 39
+        "diff": 27,
+        "bundle": 41729,
+        "render": 48537,
+        "rules": 33
       },
-      "outputMB": 55.6,
-      "bundleMB": 25.1,
-      "wallSeconds": 120.716,
+      "outputMB": 15.8,
+      "bundleMB": 12.6,
+      "wallSeconds": 91.938,
       "failures": [
         {
           "name": "DiscussionRoute",
@@ -294,11 +301,6 @@
           "why": ""
         },
         {
-          "name": "ConfirmationDialog",
-          "kind": "error",
-          "why": "Primitive.button failed to slot onto its children. Expected a single React element child o"
-        },
-        {
           "name": "DropdownMenuSubTrigger",
           "kind": "needs_parent",
           "why": "Menu"
@@ -318,6 +320,7 @@
     {
       "id": "tablecn",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 9,
       "bundleFail": 0,
@@ -326,16 +329,16 @@
       "unstyled": 0,
       "wrapped": 8,
       "rate": 0.7619047619047619,
-      "seconds": 199.048,
+      "seconds": 166.812,
       "timings": {
-        "diff": 584,
-        "bundle": 86206,
-        "render": 110268,
-        "rules": 133
+        "diff": 32,
+        "bundle": 66238,
+        "render": 99944,
+        "rules": 114
       },
-      "outputMB": 33.4,
-      "bundleMB": 29.1,
-      "wallSeconds": 199.909,
+      "outputMB": 32.9,
+      "bundleMB": 29.2,
+      "wallSeconds": 175.479,
       "failures": [
         {
           "name": "BaseDataGridDemo",
@@ -367,24 +370,25 @@
     {
       "id": "shadcn-admin",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 0,
       "bundleFail": 0,
-      "renderOk": 20,
-      "needsParent": 3,
+      "renderOk": 21,
+      "needsParent": 2,
       "unstyled": 0,
-      "wrapped": 6,
-      "rate": 0.6666666666666666,
-      "seconds": 130.244,
+      "wrapped": 7,
+      "rate": 0.7,
+      "seconds": 121.325,
       "timings": {
-        "diff": 262,
-        "bundle": 57271,
-        "render": 69246,
-        "rules": 59
+        "diff": 31,
+        "bundle": 50384,
+        "render": 70390,
+        "rules": 61
       },
-      "outputMB": 269.6,
-      "bundleMB": 13,
-      "wallSeconds": 132.303,
+      "outputMB": 16.8,
+      "bundleMB": 12.7,
+      "wallSeconds": 125.927,
       "failures": [
         {
           "name": "ConfigDrawer",
@@ -427,20 +431,16 @@
           "why": ""
         },
         {
-          "name": "TeamSwitcher",
-          "kind": "needs_parent",
-          "why": "SidebarProvider"
-        },
-        {
           "name": "SelectDropdown",
           "kind": "error",
-          "why": "Cannot destructure property 'getFieldState' of 'HT(...)' as it is null."
+          "why": "Cannot destructure property 'getFieldState' of 'PT(...)' as it is null."
         }
       ]
     },
     {
       "id": "saas-starter",
       "status": "ok",
+      "withConfig": false,
       "detected": 26,
       "intendedFallback": 5,
       "bundleFail": 0,
@@ -449,16 +449,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.7619047619047619,
-      "seconds": 74.346,
+      "seconds": 62.78,
       "timings": {
-        "diff": 40,
-        "bundle": 32040,
-        "render": 40376,
-        "rules": 40
+        "diff": 31,
+        "bundle": 24783,
+        "render": 37444,
+        "rules": 42
       },
-      "outputMB": 36.9,
-      "bundleMB": 11.6,
-      "wallSeconds": 74.687,
+      "outputMB": 7.7,
+      "bundleMB": 5.3,
+      "wallSeconds": 65.284,
       "failures": [
         {
           "name": "AvatarImage",
@@ -490,6 +490,7 @@
     {
       "id": "next-learn",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 12,
       "bundleFail": 0,
@@ -498,75 +499,46 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 1,
-      "seconds": 35.675,
+      "seconds": 35.381,
       "timings": {
-        "diff": 42,
-        "bundle": 12437,
-        "render": 21666,
-        "rules": 64
+        "diff": 30,
+        "bundle": 12964,
+        "render": 21952,
+        "rules": 79
       },
       "outputMB": 6,
       "bundleMB": 4,
-      "wallSeconds": 37.623,
+      "wallSeconds": 36.953,
       "failures": []
     },
     {
       "id": "next-boilerplate",
       "status": "ok",
+      "withConfig": false,
       "detected": 17,
       "intendedFallback": 11,
       "bundleFail": 0,
-      "renderOk": 0,
+      "renderOk": 6,
       "needsParent": 0,
-      "unstyled": 2,
+      "unstyled": 0,
       "wrapped": 0,
-      "rate": 0,
-      "seconds": 30.235,
+      "rate": 1,
+      "seconds": 16.771,
       "timings": {
-        "diff": 619,
-        "bundle": 20924,
-        "render": 7004,
-        "rules": 24
+        "diff": 30,
+        "bundle": 8483,
+        "render": 7825,
+        "rules": 23
       },
-      "outputMB": 2.3,
-      "bundleMB": 1.6,
-      "wallSeconds": 30.837,
-      "failures": [
-        {
-          "name": "CounterForm",
-          "kind": "error",
-          "why": ""
-        },
-        {
-          "name": "DemoBadge",
-          "kind": "unstyled",
-          "why": ""
-        },
-        {
-          "name": "DemoBanner",
-          "kind": "error",
-          "why": ""
-        },
-        {
-          "name": "LocaleSwitcher",
-          "kind": "error",
-          "why": ""
-        },
-        {
-          "name": "Sponsors",
-          "kind": "unstyled",
-          "why": ""
-        },
-        {
-          "name": "BaseTemplate",
-          "kind": "error",
-          "why": ""
-        }
-      ]
+      "outputMB": 2.6,
+      "bundleMB": 1.7,
+      "wallSeconds": 29.861,
+      "failures": []
     },
     {
       "id": "platforms",
       "status": "ok",
+      "withConfig": false,
       "detected": 20,
       "intendedFallback": 3,
       "bundleFail": 0,
@@ -575,16 +547,16 @@
       "unstyled": 0,
       "wrapped": 3,
       "rate": 0.8235294117647058,
-      "seconds": 62.243,
+      "seconds": 50.708,
       "timings": {
-        "diff": 32,
-        "bundle": 24443,
-        "render": 35874,
-        "rules": 20
+        "diff": 37,
+        "bundle": 19734,
+        "render": 30466,
+        "rules": 11
       },
-      "outputMB": 55,
-      "bundleMB": 16.9,
-      "wallSeconds": 64.531,
+      "outputMB": 5.9,
+      "bundleMB": 4.4,
+      "wallSeconds": 52.55,
       "failures": [
         {
           "name": "DialogPortal",
@@ -606,6 +578,7 @@
     {
       "id": "react-shadcn-dashboard",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 0,
       "bundleFail": 0,
@@ -614,16 +587,16 @@
       "unstyled": 0,
       "wrapped": 1,
       "rate": 0.23333333333333334,
-      "seconds": 177.582,
+      "seconds": 158.742,
       "timings": {
-        "diff": 36,
-        "bundle": 134361,
-        "render": 41252,
-        "rules": 89
+        "diff": 32,
+        "bundle": 118149,
+        "render": 39976,
+        "rules": 100
       },
-      "outputMB": 148.8,
-      "bundleMB": 117.9,
-      "wallSeconds": 184.672,
+      "outputMB": 110.5,
+      "bundleMB": 107.1,
+      "wallSeconds": 160.804,
       "failures": [
         {
           "name": "Breadcrumbs",
@@ -633,12 +606,12 @@
         {
           "name": "DataTableDateFilter",
           "kind": "error",
-          "why": "Cannot destructure property 'unsubscribe' of 'e.subscribe(...)' as it is undefined."
+          "why": "e.get is not a function"
         },
         {
           "name": "DataTableFacetedFilter",
           "kind": "error",
-          "why": "Cannot destructure property 'unsubscribe' of 'e.subscribe(...)' as it is undefined."
+          "why": "e.get is not a function"
         },
         {
           "name": "DataTablePagination",
@@ -648,7 +621,7 @@
         {
           "name": "DataTableSliderFilter",
           "kind": "error",
-          "why": "Cannot destructure property 'unsubscribe' of 'e.subscribe(...)' as it is undefined."
+          "why": "e.get is not a function"
         },
         {
           "name": "DataTableToolbar",
@@ -745,24 +718,25 @@
     {
       "id": "material-kit",
       "status": "ok",
+      "withConfig": false,
       "detected": 30,
       "intendedFallback": 0,
       "bundleFail": 2,
-      "renderOk": 17,
-      "needsParent": 6,
+      "renderOk": 18,
+      "needsParent": 5,
       "unstyled": 5,
-      "wrapped": 3,
-      "rate": 0.5666666666666667,
-      "seconds": 105.864,
+      "wrapped": 4,
+      "rate": 0.6,
+      "seconds": 95.197,
       "timings": {
-        "diff": 1067,
-        "bundle": 45888,
-        "render": 57002,
-        "rules": 81
+        "diff": 52,
+        "bundle": 41054,
+        "render": 53457,
+        "rules": 61
       },
-      "outputMB": 121.1,
-      "bundleMB": 101.8,
-      "wallSeconds": 106.467,
+      "outputMB": 99.4,
+      "bundleMB": 95.6,
+      "wallSeconds": 97.213,
       "failures": [
         {
           "name": "EmotionCacheProvider",
@@ -823,11 +797,300 @@
           "name": "MainNav",
           "kind": "needs_parent",
           "why": "UserProvider"
+        }
+      ]
+    },
+    {
+      "id": "portfolio",
+      "status": "ok",
+      "withConfig": false,
+      "detected": 23,
+      "intendedFallback": 2,
+      "bundleFail": 0,
+      "renderOk": 17,
+      "needsParent": 3,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 0.8095238095238095,
+      "seconds": 58.969,
+      "timings": {
+        "diff": 33,
+        "bundle": 25165,
+        "render": 33267,
+        "rules": 53
+      },
+      "outputMB": 8.6,
+      "bundleMB": 7.1,
+      "wallSeconds": 62.543,
+      "failures": [
+        {
+          "name": "TechnologyIcon",
+          "kind": "blank",
+          "why": ""
         },
         {
-          "name": "UserPopover",
+          "name": "NavigationMenuList",
           "kind": "needs_parent",
-          "why": "UserProvider"
+          "why": "NavigationMenu"
+        },
+        {
+          "name": "SheetTrigger",
+          "kind": "needs_parent",
+          "why": "Dialog"
+        },
+        {
+          "name": "SheetClose",
+          "kind": "needs_parent",
+          "why": "Dialog"
+        }
+      ]
+    },
+    {
+      "id": "bulletproof-next-app",
+      "status": "ok",
+      "withConfig": false,
+      "detected": 30,
+      "intendedFallback": 13,
+      "bundleFail": 0,
+      "renderOk": 13,
+      "needsParent": 0,
+      "unstyled": 0,
+      "wrapped": 6,
+      "rate": 0.7647058823529411,
+      "seconds": 62.761,
+      "timings": {
+        "diff": 41,
+        "bundle": 23550,
+        "render": 38693,
+        "rules": 33
+      },
+      "outputMB": 6.2,
+      "bundleMB": 5.1,
+      "wallSeconds": 65.003,
+      "failures": [
+        {
+          "name": "DashboardPage",
+          "kind": "error",
+          "why": "uo.resolve is not a function"
+        },
+        {
+          "name": "ProfilePage",
+          "kind": "error",
+          "why": "gl.resolve is not a function"
+        },
+        {
+          "name": "UsersPage",
+          "kind": "error",
+          "why": "ga.resolve is not a function"
+        },
+        {
+          "name": "LoginPage",
+          "kind": "error",
+          "why": "Za.resolve is not a function"
+        }
+      ]
+    },
+    {
+      "id": "bulletproof-next-pages",
+      "status": "ok",
+      "withConfig": false,
+      "detected": 30,
+      "intendedFallback": 0,
+      "bundleFail": 0,
+      "renderOk": 15,
+      "needsParent": 2,
+      "unstyled": 0,
+      "wrapped": 5,
+      "rate": 0.5,
+      "seconds": 107.394,
+      "timings": {
+        "diff": 40,
+        "bundle": 57478,
+        "render": 49222,
+        "rules": 48
+      },
+      "outputMB": 12.5,
+      "bundleMB": 10.4,
+      "wallSeconds": 109.63,
+      "failures": [
+        {
+          "name": "DashboardPage",
+          "kind": "error",
+          "why": "su.resolve is not a function"
+        },
+        {
+          "name": "DiscussionPage",
+          "kind": "error",
+          "why": "sd.resolve is not a function"
+        },
+        {
+          "name": "PublicDiscussionPage",
+          "kind": "error",
+          "why": "rf.resolve is not a function"
+        },
+        {
+          "name": "DiscussionsPage",
+          "kind": "error",
+          "why": "dc.resolve is not a function"
+        },
+        {
+          "name": "ProfilePage",
+          "kind": "error",
+          "why": "lc.resolve is not a function"
+        },
+        {
+          "name": "UsersPage",
+          "kind": "error",
+          "why": "du.resolve is not a function"
+        },
+        {
+          "name": "LoginPage",
+          "kind": "error",
+          "why": "fu.resolve is not a function"
+        },
+        {
+          "name": "RegisterPage",
+          "kind": "error",
+          "why": "hu.resolve is not a function"
+        },
+        {
+          "name": "AuthLayout",
+          "kind": "error",
+          "why": "Ia.resolve is not a function"
+        },
+        {
+          "name": "DashboardLayout",
+          "kind": "error",
+          "why": "su.resolve is not a function"
+        },
+        {
+          "name": "Head",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "DropdownMenuSubTrigger",
+          "kind": "needs_parent",
+          "why": "Menu"
+        },
+        {
+          "name": "DropdownMenuSubContent",
+          "kind": "needs_parent",
+          "why": "Menu"
+        },
+        {
+          "name": "Error",
+          "kind": "blank",
+          "why": ""
+        },
+        {
+          "name": "FormField",
+          "kind": "error",
+          "why": "Cannot read properties of undefined (reading 'split')"
+        }
+      ]
+    },
+    {
+      "id": "tanstacked",
+      "status": "ok",
+      "withConfig": false,
+      "detected": 8,
+      "intendedFallback": 0,
+      "bundleFail": 0,
+      "renderOk": 8,
+      "needsParent": 0,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 1,
+      "seconds": 18.743,
+      "timings": {
+        "diff": 37,
+        "bundle": 8246,
+        "render": 9974,
+        "rules": 14
+      },
+      "outputMB": 3.3,
+      "bundleMB": 2.3,
+      "wallSeconds": 21.079,
+      "failures": []
+    },
+    {
+      "id": "shadcn-landing",
+      "status": "ok",
+      "withConfig": false,
+      "detected": 30,
+      "intendedFallback": 0,
+      "bundleFail": 0,
+      "renderOk": 26,
+      "needsParent": 4,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 0.8666666666666667,
+      "seconds": 134.07,
+      "timings": {
+        "diff": 34,
+        "bundle": 63579,
+        "render": 69952,
+        "rules": 9
+      },
+      "outputMB": 29.4,
+      "bundleMB": 19,
+      "wallSeconds": 137.694,
+      "failures": [
+        {
+          "name": "Page",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "Page",
+          "kind": "needs_parent",
+          "why": "DataProvider"
+        },
+        {
+          "name": "Page",
+          "kind": "needs_parent",
+          "why": "CustomizerProvider"
+        },
+        {
+          "name": "Page",
+          "kind": "needs_parent",
+          "why": "DataProvider"
+        }
+      ]
+    },
+    {
+      "id": "nextjs-starter-kit",
+      "status": "ok",
+      "withConfig": false,
+      "detected": 30,
+      "intendedFallback": 0,
+      "bundleFail": 0,
+      "renderOk": 28,
+      "needsParent": 2,
+      "unstyled": 0,
+      "wrapped": 0,
+      "rate": 0.9333333333333333,
+      "seconds": 158.481,
+      "timings": {
+        "diff": 27,
+        "bundle": 107274,
+        "render": 50515,
+        "rules": 160
+      },
+      "outputMB": 38.5,
+      "bundleMB": 29.8,
+      "wallSeconds": 159.405,
+      "failures": [
+        {
+          "name": "UniversalFiltersExample",
+          "kind": "needs_parent",
+          "why": "App Provider"
+        },
+        {
+          "name": "FiltersExamplePage",
+          "kind": "needs_parent",
+          "why": "App Provider"
         }
       ]
     }

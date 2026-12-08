@@ -33,6 +33,8 @@ const { values } = parseArgs({
     max: { type: 'string', default: '30' },
     check: { type: 'boolean', default: false },
     'save-baseline': { type: 'boolean', default: false },
+    // copy tools/corpus/configs/<id>/ into the repo first: measures "after a 5-minute config"
+    'with-config': { type: 'boolean', default: false },
   },
 });
 
@@ -45,6 +47,13 @@ if (values.only) {
 }
 if (values.group) repos = repos.filter((r) => r.group === values.group);
 fs.mkdirSync(values.dir, { recursive: true });
+
+// measure what users run: the bundled CLI on plain node (tsx's hooks change how projects load their config)
+const built = spawnSync('node', ['cli/build.mjs'], { cwd: spRoot, encoding: 'utf8' });
+if (built.status !== 0) {
+  console.error(`CLI 빌드 실패:\n${built.stderr}`);
+  process.exit(1);
+}
 
 const sh = (cmd, cwd, timeoutMs = 600_000) =>
   spawnSync('bash', ['-c', cmd], { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
@@ -95,7 +104,10 @@ function prepare(r) {
   const commit = git('commit -qam sp-head --no-verify', dir);
   if (commit.status !== 0) return { error: `commit: ${commit.stderr.trim()}` };
   git('tag -f sp-head', dir);
-  return { root, touched: files.length };
+  const cfgDir = path.join(here, 'configs', r.id);
+  const withConfig = values['with-config'] && fs.existsSync(cfgDir);
+  if (withConfig) fs.cpSync(cfgDir, root, { recursive: true });
+  return { root, touched: files.length, withConfig };
 }
 
 function measure(r) {
@@ -106,10 +118,9 @@ function measure(r) {
   fs.rmSync(out, { recursive: true, force: true });
   const start = Date.now();
   const res = spawnSync(
-    'pnpm',
+    'node',
     [
-      '-s',
-      'sp',
+      'cli/bin/screenproof.mjs',
       'run',
       '--root',
       prep.root,
@@ -162,6 +173,7 @@ function measure(r) {
   return {
     id: r.id,
     status: 'ok',
+    withConfig: Boolean(prep.withConfig),
     detected: comps.length,
     intendedFallback: intended.length,
     bundleFail: bundleFail.length,

@@ -296,4 +296,50 @@ export function B({ Component = 'button', label }: { Component?: ComponentType<a
     expect(s.properties.Component).toEqual({ 'x-artifact': 'unknown' });
     expect(s.properties.label.type).toBe('string');
   });
+
+  it('gives a required component prop (an icon) a stand-in component', () => {
+    const p = project({
+      '/src/C.tsx': `type ElementType = ((props: any) => unknown) | string;
+export function BentoCard({ Icon, name }: { Icon: ElementType; name: string }) { return <p>{name}</p> }`,
+    });
+    const [c] = findCandidates(p.getSourceFileOrThrow('/src/C.tsx'), [{ start: 1, end: 3 }]);
+    const s = propsSchema(c!.fn) as any;
+    expect(s.properties.Icon).toEqual({ 'x-artifact': 'component' });
+    expect(s.properties.name.type).toBe('string');
+  });
+});
+
+describe('schema size', () => {
+  it('does not expand DOM lib types or ref props', () => {
+    const p = project({
+      '/src/I.tsx':
+        'export function Input({ el, label, ref }: { el: HTMLInputElement; label: string; ref?: unknown }) { return <p>{label}</p> }',
+    });
+    const [c] = findCandidates(p.getSourceFileOrThrow('/src/I.tsx'), [{ start: 1, end: 1 }]);
+    const s = propsSchema(c!.fn) as any;
+    // plain fields only, no methods or nested elements
+    expect(s.properties.el.properties.value).toEqual({ type: 'string' });
+    expect(s.properties.el.properties.focus).toBeUndefined();
+    expect(Object.keys(s.properties.el.properties).length).toBeLessThanOrEqual(40);
+    expect(s.properties.ref).toBeUndefined();
+    expect(JSON.stringify(s).length).toBeLessThan(4000);
+  });
+
+  it('keeps the plain fields of a DOM data type such as File', () => {
+    const p = project({
+      '/src/F.tsx': 'export function Files({ value }: { value: File[] }) { return <p>{value[0]?.name}</p> }',
+    });
+    const [c] = findCandidates(p.getSourceFileOrThrow('/src/F.tsx'), [{ start: 1, end: 1 }]);
+    const items = (propsSchema(c!.fn) as any).properties.value.items;
+    expect(items.properties.name).toEqual({ type: 'string' });
+    expect(items.properties.size).toEqual({ type: 'number' });
+  });
+
+  it('still expands small lib types such as Error, which components read', () => {
+    const p = project({
+      '/src/E.tsx': 'export function Err({ error }: { error: Error }) { return <p>{error.message}</p> }',
+    });
+    const [c] = findCandidates(p.getSourceFileOrThrow('/src/E.tsx'), [{ start: 1, end: 1 }]);
+    expect((propsSchema(c!.fn) as any).properties.error.properties.message).toEqual({ type: 'string' });
+  });
 });

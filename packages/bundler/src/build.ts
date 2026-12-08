@@ -253,7 +253,10 @@ export async function bundleComponent(
               ...plugins,
               viteSingleFile({ removeViteModuleLoader: true }),
             ],
-            resolve: { alias: [...shimAliases, ...ctx.aliases], dedupe: ['react', 'react-dom'] },
+            resolve: {
+              alias: [...(ctx.config?.mocks ?? []), ...shimAliases, ...ctx.aliases],
+              dedupe: ['react', 'react-dom'],
+            },
             // Vite would turn every other process.env.X into undefined; route them to the harness stub instead
             // Vite turns process.env (and globalThis.process.env) into {}; send every form to the harness stub instead
             define: {
@@ -291,7 +294,7 @@ export async function bundleComponent(
     if (bytes > MAX_BUNDLE_BYTES) throw new Error(`E_BUNDLE_TOO_LARGE ${(bytes / 1024 / 1024).toFixed(1)}MB`);
     const html = fs.readFileSync(built, 'utf8');
     const warnings: string[] = [];
-    if (!ctx.globalCss && (ctx.has('tailwindcss') || ctx.has('@tailwindcss/postcss')))
+    if (!ctx.globalCss && !ctx.config?.css.length && (ctx.has('tailwindcss') || ctx.has('@tailwindcss/postcss')))
       warnings.push('전역 CSS를 찾지 못해 스타일 없이 그려졌을 수 있습니다');
     if (bytes > WARN_BUNDLE_BYTES)
       warnings.push(`번들이 ${(bytes / 1024 / 1024).toFixed(1)}MB로 커서 뷰어에서 늦게 열릴 수 있습니다`);

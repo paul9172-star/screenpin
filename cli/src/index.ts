@@ -24,6 +24,7 @@ run 옵션:
   --json              매니페스트를 stdout으로 출력 (로그는 stderr)
   --no-render         헤드리스 Chrome 렌더 확인을 건너뜀
   --keep              하네스 작업 폴더를 남김 (디버깅)
+  --cache-dir <dir>   바뀌지 않은 컴포넌트의 번들·렌더 결과를 재사용 (같은 PR의 재실행)
 `;
 
 async function main(): Promise<number> {
@@ -58,6 +59,7 @@ async function main(): Promise<number> {
         'preview-url': { type: 'string' },
         json: { type: 'boolean', default: false },
         keep: { type: 'boolean', default: false },
+        'cache-dir': { type: 'string' },
         'no-render': { type: 'boolean', default: false },
       },
     });
@@ -76,6 +78,7 @@ async function main(): Promise<number> {
       previewUrl: values['preview-url'],
       json: values.json!,
       keep: values.keep!,
+      cacheDir: values['cache-dir'] ?? process.env.SCREENPROOF_CACHE_DIR,
       render: !values['no-render'],
     });
   }

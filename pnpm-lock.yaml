@@ -38,12 +38,28 @@ importers:
       '@screenproof/github':
         specifier: workspace:*
         version: link:../packages/github
+      '@vitejs/plugin-react':
+        specifier: 4.3.4
+        version: 4.3.4(vite@5.4.11(@types/node@22.10.2)(lightningcss@1.33.0))
+      playwright-core:
+        specifier: 1.65.1
+        version: 1.65.1
       ts-morph:
         specifier: 24.0.0
         version: 24.0.0
       tsx:
         specifier: 4.19.2
         version: 4.19.2
+      vite:
+        specifier: 5.4.11
+        version: 5.4.11(@types/node@22.10.2)(lightningcss@1.33.0)
+      vite-plugin-singlefile:
+        specifier: 2.0.3
+        version: 2.0.3(rollup@4.70.0)(vite@5.4.11(@types/node@22.10.2)(lightningcss@1.33.0))
+    devDependencies:
+      esbuild:
+        specifier: 0.21.5
+        version: 0.21.5
 
   examples/demo-next:
     dependencies:

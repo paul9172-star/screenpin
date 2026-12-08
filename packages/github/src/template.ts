@@ -48,6 +48,8 @@ export type CommentInput = {
   history?: string[];
   /** e.g. "Chrome 131.0" when render checks ran, or the reason they were skipped */
   renderNote?: { checked: boolean; text: string };
+  /** the project's screenproof.config file, when it has one */
+  configFile?: string;
   version: string;
   issuesUrl?: string;
 };
@@ -128,6 +130,23 @@ export function renderComment(c: CommentInput): string {
     ...rows,
   ];
   if (c.omitted) parts.push('', `> 변경량이 작은 컴포넌트 ${c.omitted}개는 생략했어요.`);
+  // what auto-detection could not do, and the one place that fixes it
+  const alone = c.components.filter((x) => x.render?.needsParent).length;
+  const bare = c.components.filter((x) => x.render?.unstyled).length;
+  if (alone || bare) {
+    const what = [alone ? `단독 렌더 불가 ${alone}개` : '', bare ? `스타일 미적용 의심 ${bare}개` : '']
+      .filter(Boolean)
+      .join(', ');
+    const how = [alone ? '`decorator`에 앱 Provider를 감싸는 컴포넌트를' : '', bare ? '`css`에 전역 스타일시트를' : '']
+      .filter(Boolean)
+      .join(', ');
+    parts.push(
+      '',
+      c.configFile
+        ? `> 🧩 ${what}: \`${esc(c.configFile)}\`의 설정으로도 해결되지 않았어요. ${how} 지정했는지 확인해 주세요.`
+        : `> 🧩 ${what}: 프로젝트 루트에 \`screenproof.config.ts\`를 두고 ${how} 지정하면 함께 그릴 수 있어요.`,
+    );
+  }
   if (c.artifactsUrl || ready)
     parts.push(
       '',

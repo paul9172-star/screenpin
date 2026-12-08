@@ -33,15 +33,25 @@ jobs:
           cache: pnpm
       - name: Install (no lifecycle scripts)
         run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build CLI
+        run: pnpm --filter @screenproof/cli build
+      # reuse bundles of components unchanged since the last push to this PR (FinOps: most pushes touch a few files)
+      - name: Restore bundle cache
+        uses: actions/cache@v4
+        with:
+          path: .screenproof-cache
+          key: screenproof-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          restore-keys: screenproof-${{ github.event.pull_request.number }}-
       - name: Generate artifacts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          pnpm sp run \
+          node cli/bin/screenproof.mjs run \
             --root examples/demo-next \
             --base "${{ github.event.pull_request.base.sha }}" \
             --head "${{ github.event.pull_request.head.sha }}" \
             --pr "${{ github.event.pull_request.number }}" \
+            --cache-dir .screenproof-cache \
             --comment
       - name: Upload artifacts
         if: always()

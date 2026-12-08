@@ -14,6 +14,8 @@ export type ProjectContext = {
   /** tsconfig `baseUrl`, absolute, when the project sets one (bare imports like `components/x` resolve from it) */
   baseUrl: string | null;
   globalCss: string | null;
+  /** screenproof.config.ts, when the project has one (set by the CLI after loading) */
+  config?: import('./config').LoadedConfig | null;
   has(name: string): boolean;
   installed(name: string): string | null;
   resolve(name: string): string | null;
@@ -159,9 +161,40 @@ const ENTRY_FILES = [
  * Guessing fixed paths misses layouts such as next-learn's `app/ui/global.css`, and the component then
  * renders without any Tailwind styles while still "rendering fine".
  */
+/**
+ * Layouts one or two segments below app/ also count as roots: `app/[locale]/layout.tsx` (next-intl) and
+ * `app/(marketing)/layout.tsx` (route groups) often hold the global CSS import when there is no app/layout.tsx.
+ */
+export function nestedLayouts(root: string): string[] {
+  const out: string[] = [];
+  for (const appDir of ['app', 'src/app']) {
+    const base = path.join(root, appDir);
+    if (!fs.existsSync(base)) continue;
+    const walk = (dir: string, depth: number) => {
+      if (depth > 2) return;
+      let entries: fs.Dirent[] = [];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (!e.isDirectory() || !/^[[(]/.test(e.name)) continue;
+        const sub = path.join(dir, e.name);
+        for (const ext of ['tsx', 'jsx', 'js']) {
+          const f = path.join(sub, `layout.${ext}`);
+          if (fs.existsSync(f)) out.push(f);
+        }
+        walk(sub, depth + 1);
+      }
+    };
+    walk(base, 1);
+  }
+  return out;
+}
+
 export function entryCss(root: string, aliases: Alias[]): string | null {
-  for (const rel of ENTRY_FILES) {
-    const file = path.join(root, rel);
+  for (const file of [...ENTRY_FILES.map((rel) => path.join(root, rel)), ...nestedLayouts(root)]) {
     if (!fs.existsSync(file)) continue;
     const src = fs.readFileSync(file, 'utf8');
     for (const m of src.matchAll(/import\s+["']([^"']+\.css)["']/g)) {
@@ -195,9 +228,24 @@ export function loadProject(rootArg: string): ProjectContext {
       return null;
     }
   };
+  // packages with an `exports` map often hide ./package.json (next-intl v4, @tailwindcss/postcss), and
+  // ESM-only ones have no require entry: read the version from node_modules or the resolved entry instead
   const installed = (name: string) => {
-    const p = resolve(`${name}/package.json`);
-    return p ? (JSON.parse(fs.readFileSync(p, 'utf8')).version as string) : null;
+    const candidates = [resolve(`${name}/package.json`), path.join(root, 'node_modules', name, 'package.json')];
+    const entry = resolve(name);
+    if (entry) {
+      let dir = path.dirname(entry);
+      for (let i = 0; i < 6 && dir !== path.dirname(dir); i++, dir = path.dirname(dir))
+        candidates.push(path.join(dir, 'package.json'));
+    }
+    for (const file of candidates) {
+      if (!file || !fs.existsSync(file)) continue;
+      try {
+        const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (json.name === name && json.version) return json.version as string;
+      } catch {}
+    }
+    return null;
   };
   const reactVersion = installed('react');
   const aliases = tsconfigAliases(root);
@@ -231,7 +279,9 @@ const LAYOUTS = [
  * these. Props written in the layout are not copied; providers that need them fail and the retry moves on.
  */
 export function layoutProviders(ctx: ProjectContext): { from: string; exportName: string }[] {
-  const file = LAYOUTS.map((f) => path.join(ctx.root, f)).find((f) => fs.existsSync(f));
+  const file = [...LAYOUTS.map((f) => path.join(ctx.root, f)), ...nestedLayouts(ctx.root)].find((f) =>
+    fs.existsSync(f),
+  );
   if (!file) return [];
   const src = fs.readFileSync(file, 'utf8');
   const imports = new Map<string, { spec: string; exportName: string }>();

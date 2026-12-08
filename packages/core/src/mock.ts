@@ -14,6 +14,8 @@ export const STATE_LABELS: Record<UiState, string> = {
 
 /** JSON can't hold functions; the harness swaps this marker for a no-op handler. */
 export const FN_MARKER = { __sp_fn: true } as const;
+/** Revived by the harness into a real element: `<button type="button">{text}</button>`. */
+export const elementMarker = (text: string) => ({ __sp_el: 'button', text }) as const;
 
 /** Fixed clock so screenshots and reviews reproduce (spec §5.3-a config `freezeTime`). */
 export const FROZEN_TIME = '2026-12-07T10:00:00+09:00';
@@ -124,6 +126,9 @@ function firstType(schema: JsonSchema): string | undefined {
 export function mockValue(schema: JsonSchema, state: UiState, key = '', depth = 0, index = 0): unknown {
   if (depth > 6 || SKIP_MOCK_KEY.test(key)) return undefined;
   if (schema['x-artifact'] === 'handler') return FN_MARKER;
+  if (schema['x-artifact'] === 'component') return { __sp_comp: true };
+  if (schema['x-artifact'] === 'element')
+    return elementMarker(state === 'longText' ? '아주 긴 버튼 문구가 들어갑니다 '.repeat(3).trim() : '열기');
   if (schema['x-artifact'] === 'unknown') {
     if (state === 'error' && ERROR_TEXT_KEY.test(key)) return { message: ERROR_MESSAGE };
     return undefined;
