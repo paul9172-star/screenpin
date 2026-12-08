@@ -150,6 +150,20 @@ const safeId = (id: string) => id.replace(/[^\w.-]+/g, '~');
 const short = (sha: string) => sha.slice(0, 7);
 
 export async function run(o: RunOptions): Promise<number> {
+  // a tool inside a build (e.g. a PostCSS loader) can reject outside our awaits; one bad component must not
+  // take down the run and leave the PR without a comment
+  const onStray = (e: unknown) => {
+    process.stderr.write(`⚠ 처리되지 않은 오류(계속 진행): ${String((e as any)?.message ?? e).split('\n')[0]}\n`);
+  };
+  process.on('unhandledRejection', onStray);
+  try {
+    return await runInner(o);
+  } finally {
+    process.off('unhandledRejection', onStray);
+  }
+}
+
+async function runInner(o: RunOptions): Promise<number> {
   const t0 = Date.now();
   const CONCURRENCY = Math.max(1, o.concurrency ?? Math.min(4, Math.max(2, os.availableParallelism())));
   const timings: Record<string, number> = {};

@@ -57,13 +57,49 @@ const RESOLVE_TRIES = [
   '/index.jsx',
 ];
 
+/**
+ * Next accepts `plugins: ['@tailwindcss/postcss']` (names as strings); Vite's loader rejects that form and the
+ * error escaped as a crash. Load that shape ourselves; anything else keeps Vite's own loading from the project root.
+ */
+async function postcssConfig(ctx: ProjectContext): Promise<string | { plugins: any[] }> {
+  const file = ['postcss.config.mjs', 'postcss.config.js', 'postcss.config.cjs']
+    .map((f) => path.join(ctx.root, f))
+    .find((f) => fs.existsSync(f));
+  if (!file) return ctx.root;
+  let cfg: any;
+  try {
+    const mod: any = await import(pathToFileURL(file).href);
+    cfg = mod.default ?? mod;
+  } catch {
+    return ctx.root;
+  }
+  const list = cfg?.plugins;
+  if (!Array.isArray(list) || !list.some((p) => typeof p === 'string' || Array.isArray(p))) return ctx.root;
+  const plugins: any[] = [];
+  for (const entry of list) {
+    const [name, opts] = Array.isArray(entry) ? entry : [entry, undefined];
+    if (typeof name !== 'string') {
+      plugins.push(name);
+      continue;
+    }
+    const resolved = ctx.resolve(name);
+    if (!resolved) continue;
+    const mod: any = await import(pathToFileURL(resolved).href);
+    const factory = mod.default ?? mod;
+    plugins.push(typeof factory === 'function' ? factory(opts ?? {}) : factory);
+  }
+  return { plugins };
+}
+
 function cssImportPlugin(): Plugin {
   return {
     name: 'screenproof:css-imports',
     enforce: 'pre',
     transform(code, id) {
       if (!/\.css(\?|$)/.test(id) || id.includes('/node_modules/')) return null;
-      const out = hoistCssImports(code);
+      // webpack-style `@import '~pkg/x.css'` means a package import; Vite wants the bare name
+      const untilded = code.replace(/(@import\s+(?:url\(\s*)?["'])~(?=[^/])/g, '$1');
+      const out = hoistCssImports(untilded) ?? (untilded !== code ? untilded : null);
       return out ? { code: out, map: null } : null;
     },
   };
@@ -180,6 +216,7 @@ export async function bundleComponent(
   const dist = path.join(dir, 'dist');
   try {
     const plugins = await extraPlugins(ctx);
+    const postcss = await postcssConfig(ctx);
     const shimAliases = Object.entries(SHIM_ALIAS).map(([mod, file]) => ({
       find: new RegExp(`^${mod.replace(/\//g, '\\/')}$`),
       replacement: path.join(dir, file),
@@ -212,7 +249,7 @@ export async function bundleComponent(
               'global.process.env': 'globalThis.__SP_ENV__',
               'globalThis.process.env': 'globalThis.__SP_ENV__',
             },
-            css: { postcss: ctx.root },
+            css: { postcss },
             build: {
               outDir: dist,
               emptyOutDir: true,
