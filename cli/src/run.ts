@@ -9,6 +9,7 @@ import {
   loadProject,
   openBrowser,
   renderStates,
+  tsconfigPaths,
   writeFallback,
 } from '@screenproof/bundler';
 import {
@@ -135,9 +136,14 @@ function defaultBase(cwd: string): string {
 
 function openProject(root: string): Project {
   const tsconfig = path.join(root, 'tsconfig.json');
-  return fs.existsSync(tsconfig)
-    ? new Project({ tsConfigFilePath: tsconfig, skipAddingFilesFromTsConfig: true })
-    : new Project({ compilerOptions: { jsx: ts.JsxEmit.Preserve, allowJs: true, strict: true } });
+  if (!fs.existsSync(tsconfig))
+    return new Project({ compilerOptions: { jsx: ts.JsxEmit.Preserve, allowJs: true, strict: true } });
+  // A root tsconfig with only `references` (Vite templates) sets no jsx, and then .tsx imports never resolve:
+  // parent lookup and indirect server-code detection silently stop at the first file. Fill in what is missing.
+  const extra: ts.CompilerOptions = { jsx: ts.JsxEmit.Preserve, allowJs: true };
+  const found = tsconfigPaths(root);
+  if (found) Object.assign(extra, { baseUrl: found.base, paths: found.paths });
+  return new Project({ tsConfigFilePath: tsconfig, skipAddingFilesFromTsConfig: true, compilerOptions: extra });
 }
 
 const safeId = (id: string) => id.replace(/[^\w.-]+/g, '~');

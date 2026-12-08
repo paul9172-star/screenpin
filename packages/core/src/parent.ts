@@ -6,7 +6,10 @@ import type { SourceFile } from 'ts-morph';
  */
 export function parentFromError(message: string | undefined): string | null {
   if (!message) return null;
-  const m = /must be (?:used|rendered|wrapped) (?:with)?in(?:side)? (?:an? |the |<)?`?<?([A-Z][\w.]*)/.exec(message);
+  const m =
+    /(?:must|has to|have to|should|needs to) be (?:used|rendered|wrapped|called) (?:with)?in(?:side)? (?:an? |the |<)?`?<?([A-Z][\w.]*)/.exec(
+      message,
+    );
   return m ? m[1]!.replace(/\.$/, '') : null;
 }
 
