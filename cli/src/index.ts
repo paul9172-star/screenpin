@@ -19,6 +19,7 @@ run 옵션:
   --out <dir>         출력 폴더 (기본: <root>/.pr-artifact)
   --max <n>           최대 컴포넌트 수 (기본 12)
   --timeout <sec>     컴포넌트당 빌드 제한 (기본 240)
+  --concurrency <n>   동시에 번들·렌더할 개수 (기본 4, 2코어면 2)
   --preview-url <url> 격리 실패 시 안내할 Preview 주소
   --json              매니페스트를 stdout으로 출력 (로그는 stderr)
   --no-render         헤드리스 Chrome 렌더 확인을 건너뜀
@@ -53,6 +54,7 @@ async function main(): Promise<number> {
         out: { type: 'string' },
         max: { type: 'string', default: '12' },
         timeout: { type: 'string', default: '240' },
+        concurrency: { type: 'string' },
         'preview-url': { type: 'string' },
         json: { type: 'boolean', default: false },
         keep: { type: 'boolean', default: false },
@@ -70,6 +72,7 @@ async function main(): Promise<number> {
       out: values.out,
       max: Number(values.max),
       timeoutSec: Number(values.timeout),
+      concurrency: values.concurrency ? Number(values.concurrency) : undefined,
       previewUrl: values['preview-url'],
       json: values.json!,
       keep: values.keep!,

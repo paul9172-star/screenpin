@@ -118,25 +118,42 @@ async function extraPlugins(ctx: ProjectContext): Promise<Plugin[]> {
   return [(mod.default ?? mod)()];
 }
 
-/** Run with the project as cwd: Tailwind v3 resolves `content` globs from it. Builds run one at a time. */
+let cwdUsers = 0;
+let cwdPrev = '';
+let cwdRoot = '';
+/**
+ * Run with the project as cwd: Tailwind resolves sources from it. Concurrent builds share one chdir
+ * (all builds of a run target the same project); the original cwd comes back when the last one ends.
+ */
 async function inProject<T>(root: string, fn: () => Promise<T>): Promise<T> {
-  const prev = process.cwd();
-  process.chdir(root);
+  if (cwdUsers === 0) {
+    cwdPrev = process.cwd();
+    cwdRoot = root;
+    process.chdir(root);
+  } else if (cwdRoot !== root) {
+    throw new Error('concurrent builds must target the same project');
+  }
+  cwdUsers++;
   try {
     return await fn();
   } finally {
-    process.chdir(prev);
+    cwdUsers--;
+    if (cwdUsers === 0) process.chdir(cwdPrev);
   }
 }
 
 /** vite-plugin-singlefile logs every inlined file with console.debug. */
+let quietUsers = 0;
+let quietKeep = { log: console.log, debug: console.debug };
 async function quiet<T>(fn: () => Promise<T>): Promise<T> {
-  const keep = { log: console.log, debug: console.debug };
-  console.log = console.debug = () => {};
+  if (quietUsers++ === 0) {
+    quietKeep = { log: console.log, debug: console.debug };
+    console.log = console.debug = () => {};
+  }
   try {
     return await fn();
   } finally {
-    Object.assign(console, keep);
+    if (--quietUsers === 0) Object.assign(console, quietKeep);
   }
 }
 

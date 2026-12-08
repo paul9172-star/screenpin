@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   ERROR_COPY,
@@ -63,6 +64,8 @@ export type RunOptions = {
   out?: string;
   max: number;
   timeoutSec: number;
+  /** bundles and render checks in flight at once (default: 4, or 2 on a 2-core machine) */
+  concurrency?: number;
   keep: boolean;
   previewUrl?: string;
   /** open each bundle in headless Chrome and check every state (default true) */
@@ -109,6 +112,8 @@ export type Manifest = {
   omitted: { id: string; file: string; changed_lines: number }[];
   checklist: (Omit<Finding, 'file'> & { file: string })[];
   duration_ms: number;
+  /** where the time went, ms per phase (diff, bundle, render, rules) */
+  timings?: Record<string, number>;
 };
 
 function defaultBase(cwd: string): string {
@@ -140,7 +145,20 @@ const short = (sha: string) => sha.slice(0, 7);
 
 export async function run(o: RunOptions): Promise<number> {
   const t0 = Date.now();
-  const log = o.json ? (...a: unknown[]) => console.error(...a) : (...a: unknown[]) => console.log(...a);
+  const CONCURRENCY = Math.max(1, o.concurrency ?? Math.min(4, Math.max(2, os.availableParallelism())));
+  const timings: Record<string, number> = {};
+  let lapAt = t0;
+  /** add the time since the last lap to a phase */
+  const lap = (phase: string) => {
+    const now = Date.now();
+    timings[phase] = (timings[phase] ?? 0) + now - lapAt;
+    lapAt = now;
+  };
+  // write to the stream directly: bundling silences console.log while Vite runs, and builds now overlap
+  const out = o.json ? process.stderr : process.stdout;
+  const log = (...a: unknown[]) => {
+    out.write(`${a.map(String).join(' ')}\n`);
+  };
   const projectRoot = canonical(o.root ?? process.cwd());
   const repoTop = topLevel(projectRoot);
   const base = o.base ?? defaultBase(repoTop);
@@ -195,6 +213,7 @@ export async function run(o: RunOptions): Promise<number> {
     return 0;
   }
 
+  lap('diff');
   const ranges = changedRanges(mb, headSha, repoTop, ui);
   const project = openProject(projectRoot);
   const files = new Map<string, { sf: SourceFile; isNew: boolean }>();
@@ -226,7 +245,13 @@ export async function run(o: RunOptions): Promise<number> {
     : path.join(projectRoot, `.screenproof-work-${process.pid}`);
 
   try {
-    for (const [i, c] of kept.entries()) {
+    const built: ManifestComponent[] = [];
+    const flushBundle = orderedLog(log);
+    await pool(kept, CONCURRENCY, async (c, i) => {
+      const buf: string[] = [];
+      const log = (line: string) => {
+        buf.push(line);
+      };
       const entry = files.get(c.file)!;
       const rel = toPosix(path.relative(projectRoot, c.file));
       const cls = classify(entry.sf, { root: projectRoot });
@@ -291,9 +316,11 @@ export async function run(o: RunOptions): Promise<number> {
           log(`     └ bundle ✗ ${res.code} · ${res.message.slice(0, 120)}`);
         }
       }
-      manifest.components.push(m);
+      built[i] = m;
       ruleInputs.set(m.id, { c, sf: entry.sf, providers: cls.providers });
-    }
+      flushBundle(i, buf);
+    });
+    manifest.components.push(...built);
   } finally {
     if (!o.keep) fs.rmSync(workRoot, { recursive: true, force: true });
   }
@@ -313,6 +340,7 @@ export async function run(o: RunOptions): Promise<number> {
     x: ManifestComponent,
     rb: Exclude<Awaited<ReturnType<typeof openBrowser>>, { error: string }>,
     html: string,
+    log: (line: string) => void,
   ) => {
     const first = x.render.states.find((r) => r.state === 'default' && r.status === 'error');
     if (!first) return;
@@ -377,6 +405,7 @@ export async function run(o: RunOptions): Promise<number> {
     if (!parent) x.needs_parent = 'App Provider';
   };
 
+  lap('bundle');
   // Render check: open each bundle once and step through the states (spec FR-04 acceptance)
   let renderNote = { checked: false, text: '--no-render' };
   const toRender = manifest.components.filter((x) => x.status === 'ready');
@@ -389,7 +418,12 @@ export async function run(o: RunOptions): Promise<number> {
       renderNote = { checked: true, text: rb.label };
       log(`▸ render: ${rb.label}`);
       try {
-        for (const x of toRender) {
+        const flushRender = orderedLog(log);
+        await pool(toRender, CONCURRENCY, async (x, i) => {
+          const buf: string[] = [];
+          const log = (line: string) => {
+            buf.push(line);
+          };
           const html = path.join(outRoot, x.bundle!.path);
           const res = await renderStates(rb, html, x.states, {
             screenshotDir: path.join(path.dirname(html), 'shots'),
@@ -400,14 +434,16 @@ export async function run(o: RunOptions): Promise<number> {
           log(`  ${x.display_name.padEnd(22)} ${res.map((r) => `${r.state} ${mark[r.status]}`).join(' ')}`);
           for (const r of res.filter((y) => y.status === 'error'))
             log(`     ✗ ${r.state}: ${(r.message ?? '').slice(0, 140)}`);
-          await retryInParent(x, rb, html);
-        }
+          await retryInParent(x, rb, html, log);
+          flushRender(i, buf);
+        });
       } finally {
         await rb.browser.close();
       }
     }
   }
 
+  lap('render');
   // keyless checklist: static rules on the source plus what the render step saw (spec FR-05)
   const findings: Finding[] = [];
   for (const m of manifest.components) {
@@ -434,8 +470,15 @@ export async function run(o: RunOptions): Promise<number> {
     for (const f of manifest.checklist) log(`  ${f.severity.padEnd(6)} ${f.file}:${f.line}  ${f.title}`);
   } else log('▸ checklist: 0 items');
 
+  lap('rules');
   const ready = manifest.components.filter((x) => x.status === 'ready');
   manifest.duration_ms = Date.now() - t0;
+  manifest.timings = timings;
+  log(
+    `▸ timings: ${Object.entries(timings)
+      .map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`)
+      .join(' · ')}`,
+  );
   fs.writeFileSync(path.join(outRoot, 'manifest.json'), JSON.stringify(manifest, null, 2));
   log(
     `▸ bundle ${ready.length}/${manifest.components.length} ok (${(ready.reduce((n, x) => n + (x.bundle?.bytes ?? 0), 0) / 1024).toFixed(0)} KB)`,
@@ -553,4 +596,30 @@ async function postComment(o: RunOptions, repo: string, body: string, log: (...a
     }
     throw e;
   }
+}
+
+/** Run `fn` over `items` with at most `n` in flight. */
+async function pool<T>(items: T[], n: number, fn: (item: T, index: number) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      await fn(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+}
+
+/** Print each task's buffered lines in task order, as soon as every earlier task has printed. */
+function orderedLog(log: (line: string) => void) {
+  const done = new Map<number, string[]>();
+  let next = 0;
+  return (index: number, lines: string[]) => {
+    done.set(index, lines);
+    while (done.has(next)) {
+      for (const line of done.get(next)!) log(line);
+      done.delete(next);
+      next++;
+    }
+  };
 }
