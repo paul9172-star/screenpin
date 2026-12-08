@@ -1,26 +1,19 @@
 {
   "summary": {
-    "generated_at": "2026-12-08T08:30:53.353Z",
-    "screenproof": "f7a60ca",
+    "generated_at": "2026-12-08T09:37:10.552Z",
+    "screenproof": "f0a4c57",
     "repos": 21,
     "crashes": 0,
     "setupFailed": 0,
-    "renderOk": 345,
+    "renderOk": 347,
     "denominator": 460,
-    "rate": 0.75,
+    "rate": 0.7543478260869565,
     "needsParent": 51,
     "unstyled": 5,
     "bundleFail": 3,
-    "seconds": 1880.6,
-    "outputMB": 552.7,
-    "regressions": [
-      "commerce: 렌더 정상 18 → 17",
-      "subscription-payments: 렌더 정상 20 → 19",
-      "next-learn: 렌더 정상 18 → 17",
-      "react-shadcn-dashboard: 렌더 정상 7 → 6",
-      "portfolio: 렌더 정상 17 → 16"
-    ],
-    "note": "merged"
+    "seconds": 1989.8,
+    "outputMB": 553.2,
+    "regressions": []
   },
   "results": [
     {
@@ -35,16 +28,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.85,
-      "seconds": 46.759,
+      "seconds": 81.757,
       "timings": {
-        "diff": 27,
-        "bundle": 15242,
-        "render": 31048,
-        "rules": 44
+        "diff": 29,
+        "bundle": 32642,
+        "render": 48526,
+        "rules": 47
       },
       "outputMB": 7,
       "bundleMB": 5.2,
-      "wallSeconds": 48.147,
+      "wallSeconds": 95.994,
       "failures": [
         {
           "name": "Loading",
@@ -75,16 +68,16 @@
       "unstyled": 0,
       "wrapped": 1,
       "rate": 0.8636363636363636,
-      "seconds": 49.949,
+      "seconds": 49.277,
       "timings": {
-        "diff": 32,
-        "bundle": 17896,
-        "render": 31485,
-        "rules": 64
+        "diff": 34,
+        "bundle": 17316,
+        "render": 31413,
+        "rules": 44
       },
       "outputMB": 6.1,
       "bundleMB": 4,
-      "wallSeconds": 52.1,
+      "wallSeconds": 56.652,
       "failures": [
         {
           "name": "Pricing",
@@ -115,16 +108,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.8333333333333334,
-      "seconds": 40.192,
+      "seconds": 40.314,
       "timings": {
         "diff": 33,
-        "bundle": 17675,
-        "render": 22060,
-        "rules": 45
+        "bundle": 18444,
+        "render": 21337,
+        "rules": 60
       },
       "outputMB": 7.2,
       "bundleMB": 5.3,
-      "wallSeconds": 44.335,
+      "wallSeconds": 49.376,
       "failures": [
         {
           "name": "GuidesPage",
@@ -155,16 +148,16 @@
       "unstyled": 0,
       "wrapped": 9,
       "rate": 0.9,
-      "seconds": 272.116,
+      "seconds": 276.638,
       "timings": {
-        "diff": 28,
-        "bundle": 144589,
-        "render": 126947,
-        "rules": 56
+        "diff": 32,
+        "bundle": 150557,
+        "render": 125465,
+        "rules": 53
       },
       "outputMB": 115.5,
       "bundleMB": 113.4,
-      "wallSeconds": 274.774,
+      "wallSeconds": 303.722,
       "failures": [
         {
           "name": "Conversation",
@@ -195,16 +188,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.875,
-      "seconds": 49.931,
+      "seconds": 51.409,
       "timings": {
-        "diff": 26,
-        "bundle": 29666,
-        "render": 19745,
-        "rules": 55
+        "diff": 27,
+        "bundle": 31162,
+        "render": 19726,
+        "rules": 62
       },
       "outputMB": 11.1,
       "bundleMB": 7,
-      "wallSeconds": 53.705,
+      "wallSeconds": 57.875,
       "failures": [
         {
           "name": "PrivacyPage",
@@ -230,16 +223,16 @@
       "unstyled": 0,
       "wrapped": 2,
       "rate": 0.8666666666666667,
-      "seconds": 80.805,
+      "seconds": 103.48,
       "timings": {
-        "diff": 32,
-        "bundle": 43475,
-        "render": 36782,
-        "rules": 27
+        "diff": 866,
+        "bundle": 62578,
+        "render": 39517,
+        "rules": 25
       },
       "outputMB": 9.8,
       "bundleMB": 8.3,
-      "wallSeconds": 81.397,
+      "wallSeconds": 106.751,
       "failures": [
         {
           "name": "AppSidebar",
@@ -265,16 +258,16 @@
       "unstyled": 0,
       "wrapped": 5,
       "rate": 0.6666666666666666,
-      "seconds": 94.119,
+      "seconds": 109.917,
       "timings": {
-        "diff": 31,
-        "bundle": 43381,
-        "render": 50245,
-        "rules": 35
+        "diff": 297,
+        "bundle": 55057,
+        "render": 53995,
+        "rules": 51
       },
       "outputMB": 15.8,
       "bundleMB": 12.6,
-      "wallSeconds": 95.241,
+      "wallSeconds": 112.746,
       "failures": [
         {
           "name": "DiscussionRoute",
@@ -340,16 +333,16 @@
       "unstyled": 0,
       "wrapped": 8,
       "rate": 0.7619047619047619,
-      "seconds": 161.997,
+      "seconds": 180.802,
       "timings": {
-        "diff": 33,
-        "bundle": 63732,
-        "render": 97589,
-        "rules": 127
+        "diff": 37,
+        "bundle": 78481,
+        "render": 101586,
+        "rules": 122
       },
-      "outputMB": 32.9,
-      "bundleMB": 29.2,
-      "wallSeconds": 164.394,
+      "outputMB": 33.1,
+      "bundleMB": 29.4,
+      "wallSeconds": 194.84,
       "failures": [
         {
           "name": "BaseDataGridDemo",
@@ -390,16 +383,16 @@
       "unstyled": 0,
       "wrapped": 7,
       "rate": 0.7,
-      "seconds": 121.239,
+      "seconds": 123.573,
       "timings": {
-        "diff": 31,
-        "bundle": 51052,
-        "render": 69535,
-        "rules": 88
+        "diff": 37,
+        "bundle": 53116,
+        "render": 69887,
+        "rules": 56
       },
       "outputMB": 16.8,
       "bundleMB": 12.7,
-      "wallSeconds": 123.307,
+      "wallSeconds": 126.827,
       "failures": [
         {
           "name": "ConfigDrawer",
@@ -460,16 +453,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.7619047619047619,
-      "seconds": 64.882,
+      "seconds": 63.365,
       "timings": {
-        "diff": 26,
-        "bundle": 26278,
-        "render": 38064,
-        "rules": 38
+        "diff": 29,
+        "bundle": 24971,
+        "render": 37856,
+        "rules": 34
       },
       "outputMB": 7.7,
-      "bundleMB": 5.4,
-      "wallSeconds": 66.954,
+      "bundleMB": 5.3,
+      "wallSeconds": 65.962,
       "failures": [
         {
           "name": "AvatarImage",
@@ -505,28 +498,22 @@
       "detected": 30,
       "intendedFallback": 12,
       "bundleFail": 0,
-      "renderOk": 17,
+      "renderOk": 18,
       "needsParent": 0,
       "unstyled": 0,
       "wrapped": 0,
-      "rate": 0.9444444444444444,
-      "seconds": 34.644,
+      "rate": 1,
+      "seconds": 35.898,
       "timings": {
         "diff": 29,
-        "bundle": 12347,
-        "render": 21806,
-        "rules": 55
+        "bundle": 13058,
+        "render": 22367,
+        "rules": 68
       },
       "outputMB": 6,
       "bundleMB": 4,
-      "wallSeconds": 36.136,
-      "failures": [
-        {
-          "name": "InvoiceStatus",
-          "kind": "blank",
-          "why": ""
-        }
-      ]
+      "wallSeconds": 37.292,
+      "failures": []
     },
     {
       "id": "next-boilerplate",
@@ -540,16 +527,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 1,
-      "seconds": 16.453,
+      "seconds": 18.131,
       "timings": {
-        "diff": 28,
-        "bundle": 8431,
-        "render": 7564,
-        "rules": 21
+        "diff": 200,
+        "bundle": 9847,
+        "render": 7635,
+        "rules": 18
       },
       "outputMB": 2.6,
       "bundleMB": 1.7,
-      "wallSeconds": 20.938,
+      "wallSeconds": 25.768,
       "failures": []
     },
     {
@@ -564,16 +551,16 @@
       "unstyled": 0,
       "wrapped": 3,
       "rate": 0.8235294117647058,
-      "seconds": 47.842,
+      "seconds": 50.545,
       "timings": {
-        "diff": 28,
-        "bundle": 17602,
-        "render": 29741,
-        "rules": 12
+        "diff": 31,
+        "bundle": 20107,
+        "render": 29881,
+        "rules": 18
       },
       "outputMB": 6,
-      "bundleMB": 4.4,
-      "wallSeconds": 49.424,
+      "bundleMB": 4.5,
+      "wallSeconds": 52.419,
       "failures": [
         {
           "name": "DialogPortal",
@@ -604,16 +591,16 @@
       "unstyled": 0,
       "wrapped": 1,
       "rate": 0.2,
-      "seconds": 162.388,
+      "seconds": 158.338,
       "timings": {
-        "diff": 30,
-        "bundle": 121016,
-        "render": 40833,
-        "rules": 95
+        "diff": 28,
+        "bundle": 116311,
+        "render": 41410,
+        "rules": 89
       },
       "outputMB": 110.5,
       "bundleMB": 107.1,
-      "wallSeconds": 164.278,
+      "wallSeconds": 165.735,
       "failures": [
         {
           "name": "Breadcrumbs",
@@ -749,16 +736,16 @@
       "unstyled": 5,
       "wrapped": 4,
       "rate": 0.6,
-      "seconds": 86.19,
+      "seconds": 84.424,
       "timings": {
-        "diff": 31,
-        "bundle": 33966,
-        "render": 51736,
-        "rules": 67
+        "diff": 36,
+        "bundle": 34737,
+        "render": 49072,
+        "rules": 71
       },
       "outputMB": 99.4,
       "bundleMB": 95.6,
-      "wallSeconds": 87.099,
+      "wallSeconds": 85.679,
       "failures": [
         {
           "name": "EmotionCacheProvider",
@@ -829,27 +816,22 @@
       "detected": 23,
       "intendedFallback": 2,
       "bundleFail": 0,
-      "renderOk": 16,
+      "renderOk": 17,
       "needsParent": 3,
       "unstyled": 0,
       "wrapped": 0,
-      "rate": 0.7619047619047619,
-      "seconds": 64.955,
+      "rate": 0.8095238095238095,
+      "seconds": 66.321,
       "timings": {
-        "diff": 28,
-        "bundle": 24364,
-        "render": 40031,
-        "rules": 53
+        "diff": 182,
+        "bundle": 25237,
+        "render": 40372,
+        "rules": 54
       },
-      "outputMB": 8.4,
+      "outputMB": 8.5,
       "bundleMB": 7.1,
-      "wallSeconds": 67.65,
+      "wallSeconds": 73.336,
       "failures": [
-        {
-          "name": "TechnologyIcon",
-          "kind": "blank",
-          "why": ""
-        },
         {
           "name": "ThemeProvider",
           "kind": "error",
@@ -884,16 +866,16 @@
       "unstyled": 0,
       "wrapped": 6,
       "rate": 0.7647058823529411,
-      "seconds": 55.965,
+      "seconds": 68.439,
       "timings": {
-        "diff": 30,
-        "bundle": 18311,
-        "render": 37139,
+        "diff": 337,
+        "bundle": 29597,
+        "render": 38023,
         "rules": 31
       },
       "outputMB": 6.3,
       "bundleMB": 5.1,
-      "wallSeconds": 57.299,
+      "wallSeconds": 72.207,
       "failures": [
         {
           "name": "DashboardPage",
@@ -929,16 +911,16 @@
       "unstyled": 0,
       "wrapped": 5,
       "rate": 0.5,
-      "seconds": 102.833,
+      "seconds": 109.232,
       "timings": {
-        "diff": 28,
-        "bundle": 53561,
-        "render": 48670,
-        "rules": 34
+        "diff": 472,
+        "bundle": 60621,
+        "render": 47574,
+        "rules": 35
       },
       "outputMB": 12.5,
       "bundleMB": 10.4,
-      "wallSeconds": 104.422,
+      "wallSeconds": 113.441,
       "failures": [
         {
           "name": "DashboardPage",
@@ -1029,16 +1011,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 1,
-      "seconds": 18.327,
+      "seconds": 19.174,
       "timings": {
-        "diff": 24,
-        "bundle": 8013,
-        "render": 9894,
-        "rules": 13
+        "diff": 27,
+        "bundle": 8649,
+        "render": 10111,
+        "rules": 14
       },
-      "outputMB": 3.2,
+      "outputMB": 3.4,
       "bundleMB": 2.3,
-      "wallSeconds": 20.071,
+      "wallSeconds": 23.446,
       "failures": []
     },
     {
@@ -1053,16 +1035,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.8666666666666667,
-      "seconds": 141.116,
+      "seconds": 129.973,
       "timings": {
-        "diff": 34,
-        "bundle": 67718,
-        "render": 72873,
-        "rules": 8
+        "diff": 36,
+        "bundle": 58121,
+        "render": 71310,
+        "rules": 7
       },
       "outputMB": 29.4,
       "bundleMB": 19,
-      "wallSeconds": 144.093,
+      "wallSeconds": 135.511,
       "failures": [
         {
           "name": "Page",
@@ -1098,16 +1080,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.9333333333333333,
-      "seconds": 167.88,
+      "seconds": 168.781,
       "timings": {
-        "diff": 34,
-        "bundle": 115730,
-        "render": 51394,
-        "rules": 183
+        "diff": 911,
+        "bundle": 117170,
+        "render": 50008,
+        "rules": 177
       },
       "outputMB": 38.5,
       "bundleMB": 29.8,
-      "wallSeconds": 168.93,
+      "wallSeconds": 170.552,
       "failures": [
         {
           "name": "UniversalFiltersExample",
