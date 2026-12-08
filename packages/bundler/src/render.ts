@@ -91,6 +91,8 @@ export async function renderStates(
     await page
       .waitForFunction(() => (window as any).__ARTIFACT__?.status !== 'mounting', null, { timeout: 10_000 })
       .catch(() => {});
+    // an exception while the bundle loads (a module that throws on import) happens before any state exists
+    const loadError = pageErrors[0];
     for (const state of states) {
       const t0 = Date.now();
       pageErrors.length = 0;
@@ -113,6 +115,10 @@ export async function renderStates(
       } else if (probe.status !== 'mounted' && probe.status !== undefined) {
         r.status = 'error';
         r.message = pageErrors[0] ?? `마운트되지 않았습니다 (${probe.status})`;
+      } else if (probe.html === 0 && probe.status === undefined && (loadError || pageErrors[0])) {
+        // the harness never ran: report the real exception, not an empty screen
+        r.status = 'error';
+        r.message = loadError ?? pageErrors[0];
       } else if (probe.html === 0) {
         r.status = 'blank';
         r.message = pageErrors[0];

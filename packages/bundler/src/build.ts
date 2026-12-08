@@ -108,7 +108,8 @@ export async function bundleComponent(
             publicDir: false,
             plugins: [nextFontPlugin(), react(), ...plugins, viteSingleFile({ removeViteModuleLoader: true })],
             resolve: { alias: [...shimAliases, ...ctx.aliases], dedupe: ['react', 'react-dom'] },
-            define: { 'process.env.NODE_ENV': '"production"' },
+            // Vite would turn every other process.env.X into undefined; route them to the harness stub instead
+            define: { 'process.env.NODE_ENV': '"production"', 'process.env': 'globalThis.process.env' },
             css: { postcss: ctx.root },
             build: {
               outDir: dist,

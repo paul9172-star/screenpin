@@ -60,4 +60,20 @@ describe('renderStates', () => {
     expect(res[0]!.screenshot).toBe('shots/default.png');
     expect(fs.existsSync(path.join(dir, 'shots/error.png'))).toBe(true);
   }, 60_000);
+
+  it('reports an exception thrown while the bundle loads as an error with its message', async (ctx) => {
+    if (!rb) {
+      ctx.skip();
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-render-'));
+    const html = path.join(dir, 'index.html');
+    fs.writeFileSync(
+      html,
+      `<!DOCTYPE html><html><body><div id="root"><div id="artifact-root"></div></div><script>throw new Error('Invalid environment variables: NEXT_PUBLIC_APP_URL');</script></body></html>`,
+    );
+    const res = await renderStates(rb, html, ['default', 'empty'], { settleMs: 100 });
+    expect(res.map((r) => r.status)).toEqual(['error', 'error']);
+    expect(res[0]!.message).toContain('Invalid environment variables');
+  });
 });
