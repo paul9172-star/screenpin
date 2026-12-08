@@ -120,7 +120,8 @@ export function tsconfigAliases(root: string): Alias[] {
         aliases.push({ find: new RegExp(`^${escapeRe(key)}$`), replacement: target });
       }
     }
-    return aliases;
+    // like tsc, the most specific pattern wins: `@/public/*` before `@/*`
+    return aliases.sort((a, b) => b.find.source.length - a.find.source.length);
   }
 }
 

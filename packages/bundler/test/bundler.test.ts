@@ -290,6 +290,18 @@ createRoot(el).render(<ThemeProvider defaultTheme="light"><RouterProvider router
   });
 });
 
+describe('alias specificity', () => {
+  it('prefers the more specific tsconfig pattern', () => {
+    const dir = tmp({
+      'tsconfig.json':
+        '{ "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["./src/*"], "@/public/*": ["./public/*"] } } }',
+    });
+    const aliases = tsconfigAliases(dir);
+    const hit = aliases.find((a) => a.find.test('@/public/logo.svg'))!;
+    expect('@/public/logo.svg'.replace(hit.find, hit.replacement)).toBe(`${path.join(dir, 'public')}/logo.svg`);
+  });
+});
+
 describe('fallbackHtml', () => {
   it('states the reason and escapes user text', () => {
     const html = fallbackHtml({
