@@ -26,7 +26,17 @@ export function statesFile(component: string, states: ComponentStates): HarnessS
 }
 
 const ENV = `const g: any = globalThis;
-g.process = g.process || { env: { NODE_ENV: 'production' } };
+// Env validators such as t3-env throw at import time when NEXT_PUBLIC_* values are missing, which would
+// blank every component that reaches them. Public variables get a harmless placeholder, secrets stay unset.
+const placeholder = (k: string) =>
+  /(URL|URI|ORIGIN|HOST)$/i.test(k) ? 'http://localhost:3000' : /EMAIL/i.test(k) ? 'user@example.com' : 'screenproof-placeholder';
+const baseEnv: Record<string, string> = { NODE_ENV: 'production', SKIP_ENV_VALIDATION: '1' };
+const env = new Proxy(baseEnv, {
+  get: (t, k) =>
+    typeof k === 'string' && !(k in t) && /^(NEXT_PUBLIC_|VITE_|PUBLIC_)/.test(k) ? placeholder(k) : (t as any)[k],
+  has: (t, k) => k in t || (typeof k === 'string' && /^(NEXT_PUBLIC_|VITE_|PUBLIC_)/.test(k)),
+});
+g.process = g.process || { env };
 g.global = g.global || g;
 // An artifact never reaches the network (CSP connect-src 'none'). Each state decides how requests end:
 // pending keeps data hooks loading, reject drives their error branch, empty answers with [].

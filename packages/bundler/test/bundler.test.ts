@@ -102,6 +102,29 @@ describe('writeHarness', () => {
   });
 });
 
+describe('env stub', () => {
+  it('gives public env vars a placeholder so import-time validators do not throw', async () => {
+    const dir = tmp({ 'package.json': '{}', 'src/A.tsx': 'export function A() { return null; }' });
+    const project = loadProject(dir);
+    const out = path.join(dir, '.h');
+    writeHarness(out, { file: path.join(dir, 'src/A.tsx'), exportName: 'A', displayName: 'A' }, project);
+    const src = fs.readFileSync(path.join(out, '_env.ts'), 'utf8');
+    // evaluate the stub the way the bundle does (types stripped)
+    const js = src
+      .replace(/: Record<string, string>/g, '')
+      .replace(/\(k: string\)/g, '(k)')
+      .replace(/\(t as any\)/g, 't');
+    const g: any = {};
+    new Function('globalThis', js.replace(/const g: any = globalThis;/, 'const g = globalThis;'))(g);
+    expect(g.process.env.NEXT_PUBLIC_APP_URL).toBe('http://localhost:3000');
+    expect(g.process.env.NEXT_PUBLIC_CONTACT_EMAIL).toBe('user@example.com');
+    expect(g.process.env.NEXT_PUBLIC_KEY).toBe('screenproof-placeholder');
+    expect(g.process.env.SKIP_ENV_VALIDATION).toBe('1');
+    expect(g.process.env.DATABASE_URL).toBeUndefined();
+    expect('NEXT_PUBLIC_X' in g.process.env).toBe(true);
+  });
+});
+
 describe('fallbackHtml', () => {
   it('states the reason and escapes user text', () => {
     const html = fallbackHtml({
