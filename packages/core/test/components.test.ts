@@ -194,7 +194,7 @@ export function Card({ title, children }: PropsWithChildren<{ title: string }>) 
     const byName = Object.fromEntries(found.map((c) => [c.displayName, propsSchema(c.fn)]));
 
     // Button: 커스텀 variant만 남고 DOM 속성(dangerouslySetInnerHTML, children, className, style)은 제외
-    expect(Object.keys(byName.Button!.properties ?? {})).toEqual(['variant']);
+    expect(Object.keys(byName.Button!.properties ?? {})).toEqual(['children', 'variant']);
     // Field: 순수 InputHTMLAttributes만 상속하면 빈 properties (void element에 children 주입 방지)
     expect(Object.keys(byName.Field!.properties ?? {})).toEqual([]);
     // CustomButton: 사용자가 직접 선언한 children·style은 유지하되 CSSProperties는 unknown으로 축약

@@ -106,4 +106,25 @@ window.__SP_SET_STATE__ = () => { for (;;) {} };
     const again = await renderStates(rb, ok, ['default'], { settleMs: 50 });
     expect(again[0]!.status).toBe('ok');
   }, 60_000);
+
+  it('calls an empty box blank, but a styled box or text visible', async (ctx) => {
+    if (!rb) {
+      ctx.skip();
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-render-'));
+    const page = (body: string) => {
+      const f = path.join(dir, `${Math.random().toString(36).slice(2)}.html`);
+      fs.writeFileSync(
+        f,
+        `<!DOCTYPE html><html><body><div id="root"><div id="artifact-root">${body}</div></div><script>window.__ARTIFACT__ = { status: 'mounted', state: 'default' }; window.__SP_SET_STATE__ = () => {};</script></body></html>`,
+      );
+      return f;
+    };
+    const status = async (body: string) =>
+      (await renderStates(rb!, page(body), ['default'], { settleMs: 50 }))[0]!.status;
+    expect(await status('<div class="card-title"></div>')).toBe('blank');
+    expect(await status('<div style="width:40px;height:40px;background:#eee"></div>')).toBe('ok');
+    expect(await status('<span>hi</span>')).toBe('ok');
+  }, 60_000);
 });

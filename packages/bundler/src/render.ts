@@ -170,14 +170,38 @@ export async function renderStates(
           status: a.status as string,
           state: a.state as string,
           message: a.message as string | undefined,
-          // portals (dialogs, popovers, tooltips) render outside the root, straight into <body>
-          html:
-            (root?.innerHTML.length ?? 0) +
-            Array.from(document.body.children)
-              .filter(
-                (el) => el.id !== 'root' && el.tagName !== 'SCRIPT' && !el.hasAttribute('data-screenproof-toolbar'),
-              )
-              .reduce((n, el) => n + el.innerHTML.length, 0),
+          // "blank" means nothing visible, not "no HTML": an empty <div class="card-title"> renders nothing.
+          // Visible = text, a media or form element, or a box with a background, border or shadow.
+          // Portals (dialogs, popovers) render outside the root, straight into <body>.
+          // (No inner functions here: test transforms inject a __name helper that the page does not have.)
+          html: (() => {
+            const roots: Element[] = [];
+            if (root) roots.push(root);
+            for (const el of Array.from(document.body.children))
+              if (el.id !== 'root' && el.tagName !== 'SCRIPT' && !el.hasAttribute('data-screenproof-toolbar'))
+                roots.push(el);
+            for (const r of roots) {
+              if ((r.textContent ?? '').trim().length) return 1;
+              if (r.querySelector('img,svg,canvas,video,picture,input,select,textarea,button,iframe,[role="img"]'))
+                return 1;
+              const all = Array.from(r.querySelectorAll('*')).slice(0, 2000);
+              for (const el of all) {
+                const b = el.getBoundingClientRect();
+                if (b.width * b.height < 16) continue;
+                const cs = getComputedStyle(el);
+                const bg = cs.backgroundColor;
+                if (
+                  (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') ||
+                  cs.backgroundImage !== 'none' ||
+                  Number.parseFloat(cs.borderTopWidth) > 0 ||
+                  Number.parseFloat(cs.borderBottomWidth) > 0 ||
+                  cs.boxShadow !== 'none'
+                )
+                  return 1;
+              }
+            }
+            return 0;
+          })(),
         };
       });
       const r: StateRender = { state, status: 'ok', ms: Date.now() - t0, styleRules };

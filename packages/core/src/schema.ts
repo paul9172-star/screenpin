@@ -81,6 +81,9 @@ function aliasName(t: Type): string {
  * 프로퍼티의 모든 선언이 React 내장 DOM 속성 인터페이스(.d.ts)에서 온 경우 true.
  * 사용자가 컴포넌트 props에 직접 선언·재선언한 속성은 하나 이상 사용자 파일에 선언되므로 유지된다.
  */
+const VOID_ATTR_INTERFACE =
+  /^(Input|Img|Textarea|Area|Base|Col|Embed|Hr|Link|Meta|Param|Source|Track|Wbr|Select)HTMLAttributes$/;
+
 function isBuiltinReactDomProp(prop: TsSymbol): boolean {
   const decls = prop.getDeclarations();
   if (!decls.length) return false;
@@ -167,9 +170,20 @@ function convert(type: Type, at: Node, depth: number): JsonSchema {
   if (type.isObject() || type.isIntersection()) {
     const properties: Record<string, JsonSchema> = {};
     const required: string[] = [];
-    for (const p of type.getProperties()) {
+    const props = type.getProperties();
+    // props spread onto <input>, <img>, <textarea>…: children there throw React #137
+    const voidElement = props.some((p) =>
+      p.getDeclarations().some((d) => {
+        const parent = d.getParent();
+        return Boolean(parent && N.isInterfaceDeclaration(parent) && VOID_ATTR_INTERFACE.test(parent.getName()));
+      }),
+    );
+    for (const p of props) {
       const key = p.getName();
-      if (key.startsWith('__') || key === 'ref' || key === 'key' || isBuiltinReactDomProp(p)) continue;
+      if (key.startsWith('__') || key === 'ref' || key === 'key') continue;
+      // DOM attributes inherited from React's *HTMLAttributes are skipped, except `children` on elements that
+      // can hold them: a <div>-like CardTitle with no text rendered as an empty box
+      if (isBuiltinReactDomProp(p) && !(key === 'children' && !voidElement)) continue;
       const pType = p.getTypeAtLocation(at);
       const optional = p.isOptional();
       let prop = convert(optional ? pType.getNonNullableType() : pType, at, depth + 1);
