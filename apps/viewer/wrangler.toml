@@ -1,0 +1,23 @@
+# Screenproof viewer — Cloudflare Workers + R2 + D1
+# Setup: see docs/DEPLOY.md (account, bucket, database, secrets).
+name = "screenproof-viewer"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "ARTIFACTS"
+bucket_name = "screenproof-artifacts"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "screenproof"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"   # wrangler d1 create screenproof
+migrations_dir = "migrations"
+
+[vars]
+LINK_TTL_DAYS = "30"
+# ALLOWED_REPOS = "owner/repo,owner/other"
+# PUBLIC_ORIGIN = "https://screenproof-viewer.<account>.workers.dev"
+
+# Secrets (wrangler secret put …): SIGNING_KEY, UPLOAD_TOKEN, GITHUB_TOKEN (optional)
