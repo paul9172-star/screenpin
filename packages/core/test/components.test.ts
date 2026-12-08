@@ -246,8 +246,54 @@ export function C() { useQuery({ queryKey: ['x'] }); useRouter(); return <p/> }`
     });
   });
 
+  it('lets a client form import a "use server" action and reports it for stubbing', () => {
+    const p = project({
+      '/src/actions.ts': "'use server';\nimport 'server-only';\nexport async function save() {}",
+      '/src/Form.tsx':
+        "import { save } from './actions';\nexport function Form() { return <form action={save}><button/></form> }",
+    });
+    expect(classify(p.getSourceFileOrThrow('/src/Form.tsx'), { root: '/' })).toMatchObject({
+      kind: 'needs_mock',
+      providers: ['server-action'],
+      serverActions: ['src/actions.ts'],
+    });
+  });
+
+  it('still blocks a component that has "use server" or server code of its own', () => {
+    const sf = project({
+      '/src/s.tsx': "import { cookies } from 'next/headers';\nexport function S() { return <p/> }",
+    }).getSourceFileOrThrow('/src/s.tsx');
+    expect(classify(sf).kind).toBe('needs_app_shell');
+  });
+
+  it('treats the browser Supabase client as client code but the server client as server code', () => {
+    const p = project({
+      '/src/browser.ts':
+        "import { createBrowserClient } from '@supabase/ssr';\nexport const c = () => createBrowserClient('a', 'b');",
+      '/src/server.ts':
+        "import { createServerClient } from '@supabase/ssr';\nexport const c = () => createServerClient('a', 'b', {} as any);",
+      '/src/A.tsx': "import { c } from './browser';\nexport function A() { return <p>{String(c)}</p> }",
+      '/src/B.tsx': "import { c } from './server';\nexport function B() { return <p>{String(c)}</p> }",
+    });
+    expect(classify(p.getSourceFileOrThrow('/src/A.tsx')).kind).toBe('isolatable');
+    expect(classify(p.getSourceFileOrThrow('/src/B.tsx')).kind).toBe('needs_app_shell');
+  });
+
   it('calls a plain component isolatable', () => {
     const sf = project({ '/src/B.tsx': 'export function B() { return <b/> }' }).getSourceFileOrThrow('/src/B.tsx');
     expect(classify(sf).kind).toBe('isolatable');
+  });
+});
+
+describe('component-type props', () => {
+  it('leaves ComponentType props unset so the default element is used', () => {
+    const p = project({
+      '/src/B.tsx': `type ComponentType<P = {}> = ((props: P) => unknown) | (new (props: P) => unknown);
+export function B({ Component = 'button', label }: { Component?: ComponentType<any>; label: string }) { return <p>{label}</p> }`,
+    });
+    const [c] = findCandidates(p.getSourceFileOrThrow('/src/B.tsx'), [{ start: 1, end: 3 }]);
+    const s = propsSchema(c!.fn) as any;
+    expect(s.properties.Component).toEqual({ 'x-artifact': 'unknown' });
+    expect(s.properties.label.type).toBe('string');
   });
 });

@@ -47,6 +47,9 @@ function hintFor(key: string, type: 'string' | 'number', schema: JsonSchema, i =
   if (type === 'string') {
     if (schema.format === 'date-time' || /^(date|time|datetime|timestamp)$/i.test(key) || /(At|Date|Time)$/.test(key))
       return { value: FROZEN_TIME };
+    // Intl.NumberFormat 등이 형식이 틀리면 throw하므로 통화·로케일은 유효한 값을 쓴다
+    if (/currency/.test(k)) return { value: 'USD', long: 'USD' };
+    if (/locale/.test(k)) return { value: 'ko-KR', long: 'ko-KR' };
     if (/email/.test(k))
       return {
         value: 'minsu.kim@example.com',

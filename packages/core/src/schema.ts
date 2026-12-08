@@ -19,6 +19,9 @@ const REACT_NODE = /\b(ReactNode|ReactElement|ReactChild|ReactPortal|JSX\.Elemen
 const REACT_DOM_ATTR_INTERFACE = /^(?:.*HTML|.*SVG|DOM|Aria|Ref|Class|AllHTML)?Attributes$/;
 const EXTERNAL_REACT_TYPES = /(?:^|\/)(?:@types\/react(?:-dom)?|csstype)\//;
 
+const COMPONENT_TYPE =
+  /^(?:ComponentType|ElementType|FunctionComponent|FC|ComponentClass|JSXElementConstructor|ExoticComponent|ForwardRefExoticComponent)$/;
+
 function aliasName(t: Type): string {
   return t.getAliasSymbol()?.getName() ?? t.getSymbol()?.getName() ?? '';
 }
@@ -58,6 +61,12 @@ function convert(type: Type, at: Node, depth: number): JsonSchema {
   const text = type.getText(at);
   if (REACT_NODE.test(aliasName(type)) || (!/[{}]/.test(text) && REACT_NODE.test(text)))
     return { type: 'string', 'x-artifact': 'richtext' };
+  // 컴포넌트 타입 prop(`Component?: ComponentType`, `as`)에 객체를 넣으면 React #130이 나므로 비워 기본값이 쓰이게 한다
+  if (
+    COMPONENT_TYPE.test(aliasName(type)) ||
+    (!/[{}]/.test(text) && /^(?:React\.)?(?:ComponentType|ElementType)\b/.test(text))
+  )
+    return { 'x-artifact': 'unknown' };
   if (type.isBoolean() || type.isBooleanLiteral()) return { type: 'boolean' };
   if (type.isString()) return { type: 'string' };
   if (type.isNumber()) return { type: 'number' };
