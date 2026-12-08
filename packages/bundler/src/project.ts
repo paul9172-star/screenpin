@@ -140,3 +140,55 @@ export function loadProject(rootArg: string): ProjectContext {
     resolve,
   };
 }
+
+const LAYOUTS = [
+  'src/app/layout.tsx',
+  'app/layout.tsx',
+  'src/app/layout.jsx',
+  'app/layout.jsx',
+  'src/main.tsx',
+  'src/App.tsx',
+];
+
+/**
+ * The providers the app wraps every page in (`<Providers>`, `<NuqsAdapter>`, `<TooltipProvider>` in the root
+ * layout), outermost first, as importable references. Pieces that call useX() of an app-wide provider render inside
+ * these. Props written in the layout are not copied; providers that need them fail and the retry moves on.
+ */
+export function layoutProviders(ctx: ProjectContext): { from: string; exportName: string }[] {
+  const file = LAYOUTS.map((f) => path.join(ctx.root, f)).find((f) => fs.existsSync(f));
+  if (!file) return [];
+  const src = fs.readFileSync(file, 'utf8');
+  const imports = new Map<string, { spec: string; exportName: string }>();
+  for (const m of src.matchAll(/import\s+([\w$]+)?\s*,?\s*(?:\{([^}]*)\})?\s*from\s*["']([^"']+)["']/g)) {
+    const [, def, named, spec] = m;
+    if (def) imports.set(def, { spec: spec!, exportName: 'default' });
+    for (const part of (named ?? '').split(',')) {
+      const [orig, local] = part
+        .trim()
+        .replace(/^type\s+/, '')
+        .split(/\s+as\s+/);
+      if (orig) imports.set((local ?? orig).trim(), { spec: spec!, exportName: orig.trim() });
+    }
+  }
+  const out: { from: string; exportName: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of src.matchAll(/<([A-Z][\w$]*)[\s>/]/g)) {
+    const name = m[1]!;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const imp = imports.get(name);
+    const PROVIDER = /(Provider|Providers|Adapter)$/;
+    if (!imp || !(PROVIDER.test(name) || PROVIDER.test(imp.exportName))) continue;
+    let from = imp.spec;
+    if (from.startsWith('.')) from = path.resolve(path.dirname(file), from);
+    else
+      for (const a of ctx.aliases)
+        if (a.find.test(from)) {
+          from = from.replace(a.find, a.replacement);
+          break;
+        }
+    out.push({ from, exportName: imp.exportName });
+  }
+  return out;
+}

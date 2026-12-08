@@ -4,6 +4,7 @@ import {
   ERROR_COPY,
   type StateRender,
   bundleComponent,
+  layoutProviders,
   loadProject,
   openBrowser,
   renderStates,
@@ -28,6 +29,7 @@ import {
   git,
   isInside,
   mergeBase,
+  parentByPrefix,
   parentFromError,
   propsSchema,
   rankCandidates,
@@ -300,65 +302,79 @@ export async function run(o: RunOptions): Promise<number> {
    * A compound piece (`PopoverTrigger` must be used within `Popover`) cannot render alone. Find the parent it
    * names, bundle again inside it, and keep that result when the default state renders; otherwise say so plainly.
    */
+  const appProviders = ctx.reactVersion ? layoutProviders(ctx) : [];
+  const NEEDS_PROVIDER = /(provider|adapter|context)/i;
+  /**
+   * A piece that needs a parent (`PopoverTrigger` must be used within `Popover`) or an app-wide provider
+   * (`nuqs requires an adapter`) cannot render alone. Retry inside the app's layout providers and/or the named
+   * parent; keep the first result whose default state renders, otherwise say plainly what it needs.
+   */
   const retryInParent = async (
     x: ManifestComponent,
     rb: Exclude<Awaited<ReturnType<typeof openBrowser>>, { error: string }>,
     html: string,
   ) => {
-    const first = x.render.states.find((r) => r.status === 'error' && parentFromError(r.message));
-    const parent = parentFromError(first?.message);
+    const first = x.render.states.find((r) => r.state === 'default' && r.status === 'error');
+    if (!first) return;
+    const parent = parentFromError(first.message);
+    if (!parent && !NEEDS_PROVIDER.test(first.message ?? '')) return;
     const input = ruleInputs.get(x.id);
-    if (!parent || !input) return;
-    x.needs_parent = parent;
-    const ref = findParent(input.sf, parent);
-    if (!ref || (ref.from === input.c.file && ref.exportName === input.c.exportName)) {
-      log(`     ○ 단독 렌더 불가: 부모 \`${parent}\`를 찾지 못했습니다`);
+    if (!input) return;
+    if (parent) x.needs_parent = parent;
+    const own = input.c.exportName === 'default' ? x.display_name : input.c.exportName;
+    const ref = parent ? (findParent(input.sf, parent) ?? parentByPrefix(input.sf, own)) : null;
+    const piece =
+      ref && !(ref.from === input.c.file && ref.exportName === input.c.exportName)
+        ? [{ from: ref.from, exportName: ref.exportName, open: true }]
+        : [];
+    const attempts = [...(piece.length ? [piece] : []), ...(appProviders.length ? [[...appProviders, ...piece]] : [])];
+    if (!attempts.length) {
+      log(`     ○ 단독 렌더 불가: ${parent ? `부모 \`${parent}\`` : '앱 Provider'}를 찾지 못했습니다`);
+      if (!parent) x.needs_parent = 'App Provider';
       return;
     }
-    const workDir = path.join(
-      isInside(outRoot, projectRoot)
-        ? path.join(outRoot, '.work')
-        : path.join(projectRoot, `.screenproof-work-${process.pid}`),
-      `${safeId(x.id)}-wrap`,
-    );
-    try {
-      const res = await bundleComponent(
-        {
-          file: input.c.file,
-          exportName: input.c.exportName,
-          displayName: input.c.displayName,
-          wrap: { from: ref.from, exportName: ref.exportName },
-        },
-        ctx,
-        { outDir: path.dirname(html), workDir, timeoutMs: o.timeoutSec * 1000, states: statesById.get(x.id) },
-      );
-      if (!res.ok) {
-        log(`     ○ 부모 \`${ref.exportName}\`로 감싼 번들 실패: ${res.code}`);
+    const workBase = isInside(outRoot, projectRoot)
+      ? path.join(outRoot, '.work')
+      : path.join(projectRoot, `.screenproof-work-${process.pid}`);
+    for (const [k, wrap] of attempts.entries()) {
+      const label = wrap.map((w) => (w.exportName === 'default' ? path.basename(w.from) : w.exportName)).join(' › ');
+      const workDir = path.join(workBase, `${safeId(x.id)}-wrap${k}`);
+      try {
+        const res = await bundleComponent(
+          { file: input.c.file, exportName: input.c.exportName, displayName: input.c.displayName, wrap },
+          ctx,
+          { outDir: path.dirname(html), workDir, timeoutMs: o.timeoutSec * 1000, states: statesById.get(x.id) },
+        );
+        if (!res.ok) {
+          log(`     ○ ${label} 안에서 번들 실패: ${res.code}`);
+          continue;
+        }
+        const again = await renderStates(rb, res.htmlPath, x.states, {
+          screenshotDir: path.join(path.dirname(html), 'shots'),
+          artifactRoot: outRoot,
+        });
+        if (again.find((r) => r.state === 'default')?.status !== 'ok') {
+          log(`     ○ ${label} 안에서도 렌더되지 않았습니다`);
+          continue;
+        }
+        x.render = { checked: true, states: again };
+        x.bundle = {
+          path: toPosix(path.relative(outRoot, res.htmlPath)),
+          bytes: res.bytes,
+          ms: (x.bundle?.ms ?? 0) + res.ms,
+        };
+        x.wrapped_by = label;
+        x.needs_parent = undefined;
+        x.warnings.push(`단독으로는 렌더되지 않아 ${label} 안에서 렌더했습니다`);
+        log(
+          `     ↳ ${label} 안에서 다시 렌더: ${again.map((r) => `${r.state} ${r.status === 'ok' ? '✓' : r.status === 'blank' ? '○' : '✗'}`).join(' ')}`,
+        );
         return;
+      } finally {
+        fs.rmSync(workDir, { recursive: true, force: true });
       }
-      const again = await renderStates(rb, res.htmlPath, x.states, {
-        screenshotDir: path.join(path.dirname(html), 'shots'),
-        artifactRoot: outRoot,
-      });
-      if (again.find((r) => r.state === 'default')?.status !== 'ok') {
-        log(`     ○ 부모 \`${ref.exportName}\`로 감싸도 렌더되지 않았습니다`);
-        return;
-      }
-      x.render = { checked: true, states: again };
-      x.bundle = {
-        path: toPosix(path.relative(outRoot, res.htmlPath)),
-        bytes: res.bytes,
-        ms: (x.bundle?.ms ?? 0) + res.ms,
-      };
-      x.wrapped_by = ref.exportName;
-      x.needs_parent = undefined;
-      x.warnings.push(`단독으로는 렌더되지 않아 부모 \`${ref.exportName}\` 안에서 렌더했습니다`);
-      log(
-        `     ↳ 부모 \`${ref.exportName}\` 안에서 다시 렌더: ${again.map((r) => `${r.state} ${r.status === 'ok' ? '✓' : r.status === 'blank' ? '○' : '✗'}`).join(' ')}`,
-      );
-    } finally {
-      fs.rmSync(workDir, { recursive: true, force: true });
     }
+    if (!parent) x.needs_parent = 'App Provider';
   };
 
   // Render check: open each bundle once and step through the states (spec FR-04 acceptance)
@@ -405,7 +421,8 @@ export async function run(o: RunOptions): Promise<number> {
         providers: input.providers,
         // state fixtures only mean something for components that actually render in isolation
         coverage: m.status === 'ready' ? m.state_coverage : undefined,
-        render: m.render.checked ? m.render.states : undefined,
+        // a piece that needs a parent we could not supply is a tool limit, not a product bug
+        render: m.render.checked && !m.needs_parent ? m.render.states : undefined,
       }),
     );
   }

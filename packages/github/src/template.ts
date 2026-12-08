@@ -65,6 +65,7 @@ function renderCell(r?: {
 }): string {
   if (!r?.checked) return '✅ 번들 생성 (렌더 미확인)';
   const ko = (list: string[]) => list.map((s) => STATE_KO[s] ?? s).join('·');
+  if (r.needsParent === 'App Provider') return '🧩 단독 렌더 불가 (앱 Provider 필요)';
   if (r.needsParent) return `🧩 단독 렌더 불가 (부모 \`${esc(r.needsParent)}\` 필요)`;
   const via = r.wrappedBy ? ` · \`${esc(r.wrappedBy)}\` 안에서` : '';
   if (r.failed.length) return `❌ 렌더 오류 (${ko(r.failed)})`;

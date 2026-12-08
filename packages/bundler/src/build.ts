@@ -8,7 +8,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 import { type BundleErrorCode, classifyBuildError } from './errors';
 import { type HarnessTarget, writeHarness } from './harness';
 import type { ProjectContext } from './project';
-import { SHIM_ALIAS, rewriteNextFont, serverActionStub } from './shims';
+import { SHIM_ALIAS, hoistCssImports, rewriteNextFont, serverActionStub } from './shims';
 
 /** Hard limit. Single-file bundles are mostly JS text and shrink to about a quarter with gzip on the CDN. */
 export const MAX_BUNDLE_BYTES = 15 * 1024 * 1024;
@@ -56,6 +56,18 @@ const RESOLVE_TRIES = [
   '/index.js',
   '/index.jsx',
 ];
+
+function cssImportPlugin(): Plugin {
+  return {
+    name: 'screenproof:css-imports',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/\.css(\?|$)/.test(id) || id.includes('/node_modules/')) return null;
+      const out = hoistCssImports(code);
+      return out ? { code: out, map: null } : null;
+    },
+  };
+}
 
 /** A `"use server"` module becomes no-op functions: the action cannot run in an artifact, the form around it can render. */
 function serverActionPlugin(): Plugin {
@@ -168,6 +180,7 @@ export async function bundleComponent(
             plugins: [
               nextFontPlugin(),
               serverActionPlugin(),
+              cssImportPlugin(),
               ...(ctx.baseUrl ? [baseUrlPlugin(ctx.baseUrl)] : []),
               react(),
               ...plugins,

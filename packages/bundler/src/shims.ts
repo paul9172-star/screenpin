@@ -111,3 +111,56 @@ export function serverActionStub(code: string): string | null {
   if (/export\s+default\b/.test(code) || /\bas\s+default\b/.test(code)) lines.push('export default __noop;');
   return lines.join('\n');
 }
+
+/**
+ * Move top-level `@import` rules that appear after other rules to the top, keeping their order.
+ * Next's Tailwind v4 pipeline accepts a mid-file `@import './theme.css'`; Vite's CSS import step skips it,
+ * so theme tokens vanish and `@apply border-border` fails. Returns null when nothing moves.
+ */
+export function hoistCssImports(css: string): string | null {
+  const imports: string[] = [];
+  let out = '';
+  let depth = 0;
+  let seenRule = false;
+  let moved = false;
+  let i = 0;
+  while (i < css.length) {
+    if (css.startsWith('/*', i)) {
+      const end = css.indexOf('*/', i + 2);
+      const stop = end === -1 ? css.length : end + 2;
+      out += css.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    const ch = css[i]!;
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < css.length && css[j] !== ch) j += css[j] === '\\' ? 2 : 1;
+      out += css.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (depth === 0 && css.startsWith('@import', i)) {
+      const end = css.indexOf(';', i);
+      const stop = end === -1 ? css.length : end + 1;
+      const rule = css.slice(i, stop);
+      if (seenRule) {
+        imports.push(rule);
+        moved = true;
+      } else out += rule;
+      i = stop;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && ch === '@' && !css.startsWith('@charset', i) && !css.startsWith('@layer', i))
+      seenRule = true;
+    else if (depth === 0 && /[^\s;]/.test(ch)) seenRule = true;
+    out += ch;
+    i++;
+  }
+  if (!moved) return null;
+  // put the moved imports right after the leading import block
+  const lead = /^(?:\s|\/\*[\s\S]*?\*\/|@charset[^;]*;|@import[^;]*;)*/.exec(out)![0];
+  return `${lead}${imports.join('\n')}\n${out.slice(lead.length)}`;
+}
