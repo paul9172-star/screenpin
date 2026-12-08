@@ -6,6 +6,7 @@ import {
   type StateRender,
   bundleComponent,
   layoutProviders,
+  loadConfig,
   loadProject,
   openBrowser,
   renderStates,
@@ -50,6 +51,7 @@ import {
   upsertComment,
 } from '@screenproof/github';
 import { Project, type SourceFile, ts } from 'ts-morph';
+import { type CacheMeta, cacheKey, restore, store } from './cache';
 
 export const VERSION = '0.1.0';
 
@@ -68,6 +70,8 @@ export type RunOptions = {
   /** bundles and render checks in flight at once (default: 4, or 2 on a 2-core machine) */
   concurrency?: number;
   keep: boolean;
+  /** reuse bundles of components unchanged since the last run (same PR), keyed by content */
+  cacheDir?: string;
   previewUrl?: string;
   /** open each bundle in headless Chrome and check every state (default true) */
   render?: boolean;
@@ -95,6 +99,9 @@ export type ManifestComponent = {
   render: { checked: boolean; states: StateRender[] };
   /** rendered without the app's styles (few CSS rules in a project that has Tailwind or a global stylesheet) */
   unstyled?: boolean;
+  /** content hash used for the bundle cache, and whether this run reused it */
+  cache_key?: string;
+  cached?: boolean;
   /** compound piece rendered inside this parent (e.g. PopoverTrigger inside Popover) */
   wrapped_by?: string;
   /** compound piece that needs a parent we could not supply: shown as "단독 렌더 불가" */
@@ -193,13 +200,15 @@ async function runInner(o: RunOptions): Promise<number> {
   log(`▸ base ${short(baseSha)} → head ${short(headSha)} (merge-base ${short(mb)})`);
   if (projectRoot !== repoTop) log(`▸ project ${toPosix(path.relative(repoTop, projectRoot))}`);
 
+  const config = await loadConfig(projectRoot);
+  if (config) log(`▸ config: ${path.relative(projectRoot, config.file)}`);
   const all = changedFiles(mb, headSha, repoTop);
   const ui = all.filter((f) => {
     if (f.status === 'D' || !UI_EXTENSIONS.test(f.path)) return false;
     const abs = path.join(repoTop, f.path);
     if (!isInside(abs, projectRoot)) return false;
     const rel = toPosix(path.relative(projectRoot, abs));
-    return !DEFAULT_EXCLUDE.some((re) => re.test(rel));
+    return !DEFAULT_EXCLUDE.some((re) => re.test(rel)) && !(config?.exclude ?? []).some((re) => re.test(rel));
   });
   log(`▸ changed files: ${all.length} (화면 ${ui.length})`);
 
@@ -208,6 +217,17 @@ async function runInner(o: RunOptions): Promise<number> {
   fs.mkdirSync(outRoot, { recursive: true });
 
   const ctx = loadProject(projectRoot);
+  ctx.config = config;
+  const cacheDir = o.cacheDir ? path.resolve(o.cacheDir) : undefined;
+  const keyFor = (c: Candidate, sf: SourceFile) =>
+    cacheKey({
+      version: VERSION,
+      id: c.id,
+      exportName: c.exportName,
+      sf,
+      projectRoot,
+      extraFiles: [ctx.globalCss, config?.file, config?.decorator, ...(config?.css ?? [])],
+    });
   const manifest: Manifest = {
     schema_version: '1.0',
     tool: { name: '@screenproof/cli', version: VERSION },
@@ -305,6 +325,9 @@ async function runInner(o: RunOptions): Promise<number> {
       statesById.set(c.id, states);
       m.state_coverage = states.coverage;
 
+      const cacheable = Boolean(cacheDir && ctx.reactVersion && cls.kind !== 'needs_app_shell');
+      if (cacheable) m.cache_key = keyFor(c, entry.sf);
+      const hit: CacheMeta | null = cacheable ? restore(cacheDir!, m.cache_key!, outDir) : null;
       const fallback = (code: string, reason: string) => {
         m.error = { code, message: reason };
         writeFallback(outDir, { componentName: c.displayName, file: rel, code, reason, previewUrl: o.previewUrl });
@@ -317,6 +340,16 @@ async function runInner(o: RunOptions): Promise<number> {
       } else if (cls.kind === 'needs_app_shell') {
         fallback('E_SERVER_ONLY', `${ERROR_COPY.E_SERVER_ONLY} (${cls.reason})`);
         log('     └ fallback: 폴백 카드');
+      } else if (hit) {
+        m.status = 'ready';
+        m.cached = true;
+        m.bundle = { path: toPosix(path.relative(outRoot, path.join(outDir, 'index.html'))), ...hit.bundle };
+        m.warnings = hit.warnings;
+        m.render = hit.render as ManifestComponent['render'];
+        m.wrapped_by = hit.wrapped_by;
+        m.needs_parent = hit.needs_parent;
+        m.unstyled = hit.unstyled;
+        log('     └ cache ✓ 이전 실행의 번들·렌더 결과 재사용');
       } else {
         const res = await bundleComponent({ file: c.file, exportName: c.exportName, displayName: c.displayName }, ctx, {
           outDir,
@@ -355,7 +388,9 @@ async function runInner(o: RunOptions): Promise<number> {
   // Tailwind alone emits a few hundred rules; under this the app's CSS almost certainly did not load
   const UNSTYLED_RULES = 20;
   const expectsStyles =
-    Boolean(ctx.globalCss) || ['tailwindcss', '@tailwindcss/postcss', '@tailwindcss/vite'].some((d) => ctx.has(d));
+    Boolean(ctx.globalCss) ||
+    Boolean(ctx.config?.css.length) ||
+    ['tailwindcss', '@tailwindcss/postcss', '@tailwindcss/vite'].some((d) => ctx.has(d));
   const NEEDS_PROVIDER = /(provider|adapter|context)/i;
   /**
    * A piece that needs a parent (`PopoverTrigger` must be used within `Popover`) or an app-wide provider
@@ -434,7 +469,7 @@ async function runInner(o: RunOptions): Promise<number> {
   lap('bundle');
   // Render check: open each bundle once and step through the states (spec FR-04 acceptance)
   let renderNote = { checked: false, text: '--no-render' };
-  const toRender = manifest.components.filter((x) => x.status === 'ready');
+  const toRender = manifest.components.filter((x) => x.status === 'ready' && !x.cached);
   if (o.render !== false && toRender.length) {
     const rb = await openBrowser();
     if ('error' in rb) {
@@ -476,6 +511,17 @@ async function runInner(o: RunOptions): Promise<number> {
   }
 
   lap('render');
+  if (cacheDir)
+    for (const x of manifest.components)
+      if (x.cache_key && !x.cached && x.status === 'ready' && x.render.checked)
+        store(cacheDir, x.cache_key, path.join(outRoot, path.dirname(x.bundle!.path)), {
+          bundle: { bytes: x.bundle!.bytes, ms: x.bundle!.ms },
+          warnings: x.warnings,
+          render: x.render,
+          wrapped_by: x.wrapped_by,
+          needs_parent: x.needs_parent,
+          unstyled: x.unstyled,
+        });
   // keyless checklist: static rules on the source plus what the render step saw (spec FR-05)
   const findings: Finding[] = [];
   for (const m of manifest.components) {
@@ -576,6 +622,7 @@ async function runInner(o: RunOptions): Promise<number> {
       artifactsUrl: runUrl,
       history,
       renderNote,
+      configFile: ctx.config ? path.relative(projectRoot, ctx.config.file) : undefined,
       checklist: manifest.checklist.map((f) => {
         const fromRepo = toPosix(path.relative(repoTop, path.join(projectRoot, f.file)));
         return {

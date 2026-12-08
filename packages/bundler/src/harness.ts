@@ -85,7 +85,7 @@ const ENV = `const g: any = globalThis;
 // blank every component that reaches them. Public variables get a harmless placeholder, secrets stay unset.
 const placeholder = (k: string) =>
   /(URL|URI|ORIGIN|HOST)$/i.test(k) ? 'http://localhost:3000' : /EMAIL/i.test(k) ? 'user@example.com' : 'screenproof-placeholder';
-const baseEnv: Record<string, string> = { NODE_ENV: 'production', SKIP_ENV_VALIDATION: '1' };
+const baseEnv: Record<string, string> = { NODE_ENV: 'production', SKIP_ENV_VALIDATION: '1', ...__SP_CONFIG_ENV__ };
 const env = new Proxy(baseEnv, {
   get: (t, k) =>
     typeof k === 'string' && !(k in t) && /^(NEXT_PUBLIC_|VITE_|PUBLIC_)/.test(k) ? placeholder(k) : (t as any)[k],
@@ -94,6 +94,15 @@ const env = new Proxy(baseEnv, {
 g.__SP_ENV__ = env;
 g.process = g.process || { env };
 if (!g.process.env) g.process.env = env;
+// libraries that touch Node's process at import time (dotenv/config reads process.argv, others cwd/versions)
+const p = g.process;
+p.argv ??= [];
+p.cwd ??= () => '/';
+p.platform ??= 'browser';
+p.versions ??= {};
+p.version ??= '';
+p.browser ??= true;
+p.nextTick ??= (fn: (...a: unknown[]) => void, ...args: unknown[]) => Promise.resolve().then(() => fn(...args));
 g.global = g.global || g;
 // An artifact never reaches the network (CSP connect-src 'none'). Each state decides how requests end:
 // pending keeps data hooks loading, reject drives their error branch, empty answers with [].
@@ -167,11 +176,17 @@ export function mountToolbar(component: string, items: Item[], onPick: (s: strin
 export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectContext, states?: ComponentStates): void {
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, body] of Object.entries(SHIM_FILES)) fs.writeFileSync(path.join(dir, name), body);
-  fs.writeFileSync(path.join(dir, '_env.ts'), ENV);
+  const configEnv = ctx.config?.config.env ?? {};
+  fs.writeFileSync(path.join(dir, '_env.ts'), ENV.replace('__SP_CONFIG_ENV__', JSON.stringify(configEnv)));
   // Vite reads .env from its root (this folder); secrets never come from the project, only placeholders
-  const viteKeys = viteEnvKeys(ctx.root);
+  const viteKeys = [
+    ...new Set([...viteEnvKeys(ctx.root), ...Object.keys(configEnv).filter((k) => /^(VITE_|PUBLIC_)/.test(k))]),
+  ];
   if (viteKeys.length)
-    fs.writeFileSync(path.join(dir, '.env'), viteKeys.map((k) => `${k}=${placeholderEnv(k)}`).join('\n'));
+    fs.writeFileSync(
+      path.join(dir, '.env'),
+      viteKeys.map((k) => `${k}=${configEnv[k] ?? placeholderEnv(k)}`).join('\n'),
+    );
   fs.writeFileSync(path.join(dir, '_toolbar.ts'), TOOLBAR);
   fs.writeFileSync(
     path.join(dir, '__states.json'),
@@ -257,7 +272,8 @@ export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectCon
     `import './_env';
 import React from 'react';
 ${mount}
-${ctx.globalCss ? `import ${JSON.stringify(ctx.globalCss)};` : ''}
+${(ctx.config?.css.length ? ctx.config.css : ctx.globalCss ? [ctx.globalCss] : []).map((c) => `import ${JSON.stringify(c)};`).join('\n')}
+${ctx.config?.decorator ? `import SpDecorator from ${JSON.stringify(ctx.config.decorator)};` : ''}
 ${imports.join('\n')}
 import RAW from './__states.json';
 import { mountToolbar } from './_toolbar';
@@ -267,8 +283,10 @@ ${(target.wrap ?? []).map((w, i) => `import { ${w.exportName} as SpWrap${i} } fr
 const Comp: any = (Mod as any)[${JSON.stringify(target.exportName)}] ?? (Mod as any).default;
 const w: any = window;
 const noop = () => {};
+// stand-in for a required component prop (an icon, a renderer): an empty inline box that keeps the props
+const SpPlaceholder = (props: any) => React.createElement('span', { className: props?.className, 'data-sp-placeholder': '', style: { display: 'inline-block', minWidth: '1em', minHeight: '1em' } });
 const revive = (v: any): any =>
-  Array.isArray(v) ? v.map(revive) : v && typeof v === 'object' ? (v.__sp_fn ? noop : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]))) : v;
+  Array.isArray(v) ? v.map(revive) : v && typeof v === 'object' ? (v.__sp_fn ? noop : v.__sp_comp ? SpPlaceholder : v.__sp_el ? React.createElement(v.__sp_el, { type: 'button' }, v.text) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]))) : v;
 const ORDER: string[] = (RAW as any).order;
 const FIXTURES: Record<string, { props: any; fetch: string }> = Object.fromEntries(
   ORDER.map((s) => [s, { props: revive((RAW as any).fixtures[s].props), fetch: (RAW as any).fixtures[s].fetch }]),
@@ -334,12 +352,14 @@ function Harness() {
   // key={state}: each state starts from a clean tree (fresh QueryClient, cleared error boundary)
   return (
     <Boundary key={state} state={state}>
-      ${open}<React.Suspense fallback={null}>${tanstack ? '<SpRouted>' : ''}<div id="artifact-root" data-state={state}>${(target.wrap ?? []).map((w, i) => `<SpWrap${i}${w.open ? ' defaultOpen' : ''}>`).join('')}<Comp {...FIXTURES[state]!.props} />${(
+      ${open}<React.Suspense fallback={null}>${tanstack ? '<SpRouted>' : ''}<div id="artifact-root" data-state={state}>${ctx.config?.decorator ? '<SpDecorator state={state}>' : ''}${(target.wrap ?? []).map((w, i) => `<SpWrap${i}${w.open ? ' defaultOpen' : ''}>`).join('')}<Comp {...FIXTURES[state]!.props} />${(
         target.wrap ?? []
       )
         .map((_, i) => `</SpWrap${i}>`)
         .reverse()
-        .join('')}</div>${tanstack ? '</SpRouted>' : ''}</React.Suspense>${close}
+        .join(
+          '',
+        )}${ctx.config?.decorator ? '</SpDecorator>' : ''}</div>${tanstack ? '</SpRouted>' : ''}</React.Suspense>${close}
     </Boundary>
   );
 }

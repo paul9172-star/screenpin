@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { transformWithEsbuild } from 'vite';
 import { describe, expect, it } from 'vitest';
 import {
   classifyBuildError,
   fallbackHtml,
   hoistCssImports,
   layoutProviders,
+  loadConfig,
   loadProject,
   placeholderEnv,
   readJsonLoose,
@@ -157,19 +159,19 @@ describe('env stub', () => {
     const out = path.join(dir, '.h');
     writeHarness(out, { file: path.join(dir, 'src/A.tsx'), exportName: 'A', displayName: 'A' }, project);
     const src = fs.readFileSync(path.join(out, '_env.ts'), 'utf8');
-    // evaluate the stub the way the bundle does (types stripped)
-    const js = src
-      .replace(/: Record<string, string>/g, '')
-      .replace(/\(k: string\)/g, '(k)')
-      .replace(/\(t as any\)/g, 't');
+    // evaluate the stub the way the bundle does (types stripped by esbuild, as Vite would)
+    const { code } = await transformWithEsbuild(src, '_env.ts', { loader: 'ts' });
     const g: any = {};
-    new Function('globalThis', js.replace(/const g: any = globalThis;/, 'const g = globalThis;'))(g);
+    new Function('globalThis', code)(g);
     expect(g.process.env.NEXT_PUBLIC_APP_URL).toBe('http://localhost:3000');
     expect(g.process.env.NEXT_PUBLIC_CONTACT_EMAIL).toBe('user@example.com');
     expect(g.process.env.NEXT_PUBLIC_KEY).toBe('screenproof-placeholder');
     expect(g.process.env.SKIP_ENV_VALIDATION).toBe('1');
     expect(g.process.env.DATABASE_URL).toBeUndefined();
     expect('NEXT_PUBLIC_X' in g.process.env).toBe(true);
+    // dotenv/config and friends read these at import time
+    expect(g.process.argv).toEqual([]);
+    expect(g.process.cwd()).toBe('/');
   });
 });
 
@@ -243,6 +245,16 @@ export default function L({ children }: any) {
 });
 
 describe('global css', () => {
+  it('finds the stylesheet in a dynamic-segment root layout (app/[locale]/layout.tsx)', () => {
+    const dir = tmp({
+      'package.json': '{}',
+      'src/styles/global.css': 'body{}',
+      'src/app/[locale]/layout.tsx': "import '@/styles/global.css';\nexport default function L() { return null }",
+      'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }',
+    });
+    expect(loadProject(dir).globalCss).toBe(path.join(fs.realpathSync(dir), 'src/styles/global.css'));
+  });
+
   it('resolves a baseUrl-relative stylesheet import', () => {
     const dir = tmp({
       'package.json': '{}',
@@ -326,5 +338,48 @@ describe('fallbackHtml', () => {
     expect(html).toContain('&quot;getCart&quot;');
     expect(html).toContain('a=1&amp;b=2');
     expect(html).not.toMatch(/<script/i);
+  });
+});
+
+describe('screenproof.config', () => {
+  it('loads a TypeScript config and applies css, decorator, env and mocks to the harness', async () => {
+    const dir = tmp({
+      'package.json': '{}',
+      'styles/app.css': 'body{}',
+      'screenproof/decorator.tsx': 'export default function D({ children }: any) { return children; }',
+      'screenproof/api.ts': 'export const getUser = () => ({ name: "x" });',
+      'src/A.tsx': 'export function A() { return null; }',
+      'screenproof.config.ts': `import { defineConfig } from 'screenproof';
+const env: Record<string, string> = { NEXT_PUBLIC_API_URL: 'https://api.test', VITE_FLAG: 'on' };
+export default defineConfig({
+  css: './styles/app.css',
+  decorator: './screenproof/decorator.tsx',
+  env,
+  mocks: { '@/lib/api': './screenproof/api.ts' },
+  exclude: ['src/legacy/**'],
+});`,
+    });
+    const loaded = (await loadConfig(dir))!;
+    const real = fs.realpathSync(dir);
+    expect(loaded.css.map((c) => fs.realpathSync(c))).toEqual([path.join(real, 'styles/app.css')]);
+    expect(loaded.exclude[0]!.test('src/legacy/old/Thing.tsx')).toBe(true);
+    expect(loaded.exclude[0]!.test('src/Thing.tsx')).toBe(false);
+    expect('@/lib/api'.replace(loaded.mocks[0]!.find, loaded.mocks[0]!.replacement)).toBe(
+      path.join(dir, 'screenproof/api.ts'),
+    );
+
+    const ctx = loadProject(dir);
+    ctx.config = loaded;
+    const out = path.join(dir, '.h');
+    writeHarness(out, { file: path.join(dir, 'src/A.tsx'), exportName: 'A', displayName: 'A' }, ctx);
+    const main = fs.readFileSync(path.join(out, 'main.tsx'), 'utf8');
+    expect(main).toContain('styles/app.css');
+    expect(main).toContain('<SpDecorator state={state}>');
+    expect(fs.readFileSync(path.join(out, '_env.ts'), 'utf8')).toContain('"NEXT_PUBLIC_API_URL":"https://api.test"');
+    expect(fs.readFileSync(path.join(out, '.env'), 'utf8')).toContain('VITE_FLAG=on');
+  });
+
+  it('returns null without a config file', async () => {
+    expect(await loadConfig(tmp({ 'package.json': '{}' }))).toBeNull();
   });
 });

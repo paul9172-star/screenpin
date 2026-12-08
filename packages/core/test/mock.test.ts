@@ -170,3 +170,12 @@ describe('element-swapping props', () => {
       expect(mockValue({ type: 'string', 'x-artifact': 'richtext' }, 'default', key)).toBeUndefined();
   });
 });
+
+describe('element props', () => {
+  it('mocks a single-element prop with an element marker, not text', () => {
+    expect(mockValue({ 'x-artifact': 'element' }, 'default', 'triggerButton')).toEqual({
+      __sp_el: 'button',
+      text: '열기',
+    });
+  });
+});

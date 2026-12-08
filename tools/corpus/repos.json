@@ -142,8 +142,8 @@
       "commit": "4506e59e6b3595749c53de4763c4baea02cdab58",
       "root": ".",
       "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
-      "note": "포트폴리오 · Next 16 · next-intl · 다크모드",
-      "group": "validation"
+      "note": "포트폴리오 · Next 16 · next-intl · 다크모드 (첫 접촉 측정 후 수정에 사용, 2026-12-08)",
+      "group": "regression"
     },
     {
       "id": "bulletproof-next-app",
@@ -151,8 +151,8 @@
       "commit": "9506629ed003a561c6627735480cce4994244bb4",
       "root": "apps/nextjs-app",
       "install": "rm -f yarn.lock && npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
-      "note": "모노레포 · Next 14 App Router",
-      "group": "validation"
+      "note": "모노레포 · Next 14 App Router (첫 접촉 측정 후 수정에 사용, 2026-12-08)",
+      "group": "regression"
     },
     {
       "id": "bulletproof-next-pages",
@@ -160,8 +160,8 @@
       "commit": "9506629ed003a561c6627735480cce4994244bb4",
       "root": "apps/nextjs-pages",
       "install": "rm -f yarn.lock && npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
-      "note": "모노레포 · Next 14 Pages Router",
-      "group": "validation"
+      "note": "모노레포 · Next 14 Pages Router (첫 접촉 측정 후 수정에 사용, 2026-12-08)",
+      "group": "regression"
     },
     {
       "id": "tanstacked",
@@ -169,8 +169,8 @@
       "commit": "48613013dc832d460aa55323493c5417cde24aef",
       "root": ".",
       "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
-      "note": "Rsbuild · TanStack Router",
-      "group": "validation"
+      "note": "Rsbuild · TanStack Router (첫 접촉 측정 후 수정에 사용, 2026-12-08)",
+      "group": "regression"
     },
     {
       "id": "shadcn-landing",
@@ -178,8 +178,8 @@
       "commit": "89c1565641cf0ee75d3ce57592dc863b7bfb541f",
       "root": ".",
       "install": "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts",
-      "note": "대시보드+랜딩 · Next 16 · Recharts · RHF",
-      "group": "validation"
+      "note": "대시보드+랜딩 · Next 16 · Recharts · RHF (첫 접촉 측정 후 수정에 사용, 2026-12-08)",
+      "group": "regression"
     },
     {
       "id": "nextjs-starter-kit",
@@ -187,8 +187,8 @@
       "commit": "2f4384d357876921fe14c4721355b5734a5d2564",
       "root": ".",
       "install": "rm -f yarn.lock && npm install --ignore-scripts --no-audit --no-fund --loglevel=error --legacy-peer-deps",
-      "note": "Next 16 · Zustand · React Query · 에디터",
-      "group": "validation"
+      "note": "Next 16 · Zustand · React Query · 에디터 (첫 접촉 측정 후 수정에 사용, 2026-12-08)",
+      "group": "regression"
     }
   ]
 }

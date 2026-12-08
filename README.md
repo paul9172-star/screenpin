@@ -40,22 +40,67 @@ pnpm sp run --root ~/code/my-app --base origin/main --dry-run
 └── components/<id>/index.html       # 렌더 번들 또는 폴백 카드
 ```
 
+## 설정 파일 (`screenproof.config.ts`)
+
+자동 감지로 안 되는 것만 적습니다. 모든 항목은 선택입니다. Storybook의 `preview.tsx` 데코레이터와 같은 역할입니다.
+
+```ts
+// screenproof.config.ts (프로젝트 루트)
+export default {
+  // 모든 컴포넌트를 감쌀 컴포넌트. 앱 레이아웃의 Provider를 옮겨 오면 됩니다
+  decorator: './screenproof/decorator.tsx',
+  // 전역 스타일시트 (자동 감지 대신)
+  css: './app/globals.css',
+  // 환경변수 값 (기본 placeholder 위에 덮어씀, 비밀 값은 넣지 마세요)
+  env: { NEXT_PUBLIC_API_URL: 'https://api.example.com' },
+  // 모듈 바꿔치기: API 호출 모듈을 Mock으로
+  mocks: { '@/lib/api': './screenproof/mocks/api.ts' },
+  // 측정에서 뺄 파일
+  exclude: ['src/legacy/**'],
+};
+```
+
+```tsx
+// screenproof/decorator.tsx
+import { SidebarProvider } from '@/components/ui/sidebar';
+import { SearchProvider } from '@/context/search-provider';
+
+export default function Decorator({ children, state }: { children: React.ReactNode; state: string }) {
+  return (
+    <SearchProvider>
+      <SidebarProvider>{children}</SidebarProvider>
+    </SearchProvider>
+  );
+}
+```
+
+PR 코멘트에 "🧩 단독 렌더 불가"나 "⚠️ 스타일 미적용 의심"이 나오면 이 파일로 해결할 수 있습니다.
+
+## 같은 PR의 재실행 캐시
+
+`--cache-dir <dir>`을 주면 지난 실행 이후 바뀌지 않은 컴포넌트(파일과 그 import 전체, lock 파일, 설정, 전역 CSS, 레이아웃이 같은 경우)의 번들과 렌더 결과를 재사용합니다. GitHub Actions에서는 `actions/cache`로 PR별로 보관합니다(`.github/workflows/screenproof.yml` 참고). 18개 컴포넌트 레포에서 재실행이 47초에서 4초로 줄었습니다.
+
+## 측정 코퍼스
+
+공개 레포 21개로 렌더 정상률·크래시·스타일 미적용·시간·용량을 한 번에 재고, 기준선 대비 회귀를 표시합니다. 사용법은 [`tools/corpus/README.md`](tools/corpus/README.md)를 보세요.
+
 ## 구조
 
 ```
 packages/core      diff · git · 컴포넌트 추출(ts-morph) · Props 스키마 · 분류
 packages/bundler   하네스 · Next.js shim · Vite 단일 HTML 빌드 · 폴백 카드
 packages/github    코멘트 마커 · 템플릿 · upsert · REST 클라이언트
-cli                run / doctor
+cli                run / doctor · 번들 캐시 · 빌드(cli/dist, plain node 실행)
 examples/demo-next Next 15 · React 19 · Tailwind v4 데모 (PR 시 dogfooding)
 tools/isolation-spike  착수 전 격리 성공률 측정 스크립트
+tools/corpus       공개 레포 측정 코퍼스
 ```
 
 ## 한계
 
 - App Router의 레이아웃과 서버 컴포넌트를 재현하지 않습니다. 클라이언트 컴포넌트의 시각 검수에 맞춰져 있고, 나머지는 폴백으로 정직하게 표기합니다.
 - Mock은 Props 타입에서만 만듭니다. 데이터 훅(react-query 등)의 응답 Fixture는 아직 없어서, 그런 컴포넌트의 기본 상태는 로딩처럼 보일 수 있습니다.
-- 렌더 확인은 "오류 없이 무언가 그려졌는가"까지입니다. 레이아웃이 맞는지는 스크린샷이나 HTML로 사람이 봐야 합니다.
+- 렌더 확인은 "오류 없이, 스타일이 입혀진 채 무언가 그려졌는가"까지입니다. 레이아웃이 맞는지는 스크린샷이나 HTML로 사람이 봐야 합니다.
 - 번들은 브라우저에서 실행되는 코드라, 링크를 받은 사람은 코드를 볼 수 있습니다. 보안 경계는 접근 통제입니다.
 
 ## 라이선스
