@@ -72,14 +72,42 @@ export function tsconfigBaseUrl(root: string): string | null {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function tsconfigAliases(root: string): Alias[] {
+/**
+ * `paths` and the folder they resolve from. Vite templates keep options in referenced configs
+ * (`tsconfig.json` → `references: [{ path: './tsconfig.app.json' }]`), so look there when the root has none.
+ */
+export function tsconfigPaths(root: string): { base: string; paths: Record<string, string[]> } | null {
   for (const name of ['tsconfig.json', 'jsconfig.json']) {
     const file = path.join(root, name);
     if (!fs.existsSync(file)) continue;
-    const co = readJsonLoose(file).compilerOptions ?? {};
-    const base = path.resolve(root, co.baseUrl ?? '.');
+    const json = readJsonLoose(file);
+    const configs: [string, any][] = [[file, json]];
+    for (const ref of json.references ?? []) {
+      let refFile = path.resolve(root, ref.path ?? '');
+      if (fs.existsSync(refFile) && fs.statSync(refFile).isDirectory()) refFile = path.join(refFile, 'tsconfig.json');
+      if (fs.existsSync(refFile)) {
+        try {
+          configs.push([refFile, readJsonLoose(refFile)]);
+        } catch {}
+      }
+    }
+    for (const [f, cfg] of configs) {
+      const co = cfg.compilerOptions ?? {};
+      if (co.paths && Object.keys(co.paths).length)
+        return { base: path.resolve(path.dirname(f), co.baseUrl ?? '.'), paths: co.paths };
+    }
+    return null;
+  }
+  return null;
+}
+
+export function tsconfigAliases(root: string): Alias[] {
+  const found = tsconfigPaths(root);
+  if (!found) return [];
+  {
+    const base = found.base;
     const aliases: Alias[] = [];
-    for (const [key, targets] of Object.entries<string[]>(co.paths ?? {})) {
+    for (const [key, targets] of Object.entries<string[]>(found.paths)) {
       const first = targets[0];
       if (!first) continue;
       const target = path.resolve(base, first);
@@ -94,7 +122,6 @@ export function tsconfigAliases(root: string): Alias[] {
     }
     return aliases;
   }
-  return [];
 }
 
 const GLOBAL_CSS = [
@@ -219,6 +246,8 @@ export function layoutProviders(ctx: ProjectContext): { from: string; exportName
   const seen = new Set<string>();
   for (const m of src.matchAll(/<([A-Z][\w$]*)[\s>/]/g)) {
     const name = m[1]!;
+    // a self-closing provider (`<RouterProvider router={router} />`) renders the whole app, not its children
+    if (selfClosing(src, m.index!)) continue;
     if (seen.has(name)) continue;
     seen.add(name);
     const imp = imports.get(name);
@@ -235,4 +264,20 @@ export function layoutProviders(ctx: ProjectContext): { from: string; exportName
     out.push({ from, exportName: imp.exportName });
   }
   return out;
+}
+
+/** Whether the JSX tag starting at `at` ends with `/>` (skips braces and strings inside attributes). */
+function selfClosing(src: string, at: number): boolean {
+  let depth = 0;
+  for (let i = at + 1; i < src.length; i++) {
+    const c = src[i]!;
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (depth === 0 && (c === '"' || c === "'")) {
+      const end = src.indexOf(c, i + 1);
+      if (end === -1) return false;
+      i = end;
+    } else if (depth === 0 && c === '>') return src[i - 1] === '/';
+  }
+  return false;
 }

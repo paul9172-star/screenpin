@@ -9,6 +9,7 @@ describe('parentFromError', () => {
     ['use-stick-to-bottom component context must be used within a StickToBottom component', 'StickToBottom'],
     ['usePromptInputAttachments must be used within a PromptInput or PromptInputProvider', 'PromptInput'],
     ['`Toast` must be used within `ToastProvider`', 'ToastProvider'],
+    ['useSearch has to be used within SearchProvider', 'SearchProvider'],
   ])('%s → %s', (msg, parent) => expect(parentFromError(msg)).toBe(parent));
 
   it('ignores ordinary errors', () => {

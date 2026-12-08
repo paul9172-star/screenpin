@@ -256,6 +256,40 @@ describe('global css', () => {
   });
 });
 
+describe('Vite-style tsconfig and app shells', () => {
+  it('reads paths from a referenced tsconfig when the root has only references', () => {
+    const dir = tmp({
+      'tsconfig.json': '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }',
+      'tsconfig.app.json': '{ "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["./src/*"] } } }',
+    });
+    const [a] = tsconfigAliases(dir);
+    expect('@/x'.replace(a!.find, a!.replacement)).toBe(`${path.join(dir, 'src')}/x`);
+  });
+
+  it('skips self-closing providers such as RouterProvider, which render the app instead of children', () => {
+    const dir = tmp({
+      'package.json': '{}',
+      'src/main.tsx': `import { RouterProvider } from '@tanstack/react-router';
+import { ThemeProvider } from './theme';
+createRoot(el).render(<ThemeProvider defaultTheme="light"><RouterProvider router={router} /></ThemeProvider>);`,
+    });
+    expect(layoutProviders(loadProject(dir)).map((p) => p.exportName)).toEqual(['ThemeProvider']);
+  });
+
+  it('renders TanStack Router projects inside a memory router that reports route errors', () => {
+    const dir = tmp({
+      'package.json': '{ "dependencies": { "@tanstack/react-router": "1.0.0" } }',
+      'node_modules/@tanstack/react-router/package.json': '{ "name": "@tanstack/react-router", "version": "1.0.0" }',
+      'src/Nav.tsx': 'export function Nav() { return null; }',
+    });
+    const out = path.join(dir, '.h');
+    writeHarness(out, { file: path.join(dir, 'src/Nav.tsx'), exportName: 'Nav', displayName: 'Nav' }, loadProject(dir));
+    const main = fs.readFileSync(path.join(out, 'main.tsx'), 'utf8');
+    expect(main).toContain('<SpRouted><div id="artifact-root"');
+    expect(main).toContain('defaultErrorComponent: SpRouteError');
+  });
+});
+
 describe('fallbackHtml', () => {
   it('states the reason and escapes user text', () => {
     const html = fallbackHtml({

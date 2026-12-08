@@ -221,6 +221,27 @@ export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectCon
       providers.push(['MemoryRouter', "initialEntries={['/']}"]);
     }
   }
+  // TanStack Router: Link and useNavigate need a router. Render the component as the root route of a memory
+  // router; the tree goes in through a context so state switches still re-render it. Errors are rethrown so the
+  // harness boundary (not the router's own) records them.
+  let tanstack = false;
+  if (ctx.has('@tanstack/react-router') && ctx.installed('@tanstack/react-router')) {
+    let own = '';
+    try {
+      own = fs.readFileSync(target.file, 'utf8');
+    } catch {}
+    if (!/\b(createRouter|RouterProvider)\b/.test(own)) {
+      tanstack = true;
+      imports.push(
+        "import { createRootRoute as spRootRoute, createRouter as spCreateRouter, RouterProvider as SpRouterProvider, createMemoryHistory as spMemoryHistory } from '@tanstack/react-router';",
+        'const SpInner = React.createContext<any>(null);',
+        // the router catches render errors itself; report them to the harness after the boundary marks the state mounted
+        'function SpRouteError({ error }: any) { React.useEffect(() => { const w: any = window; w.__ARTIFACT__ = { status: \'error\', state: w.__ARTIFACT__?.state, message: String(error?.message ?? error) }; }, [error]); return <pre id="artifact-error">{String(error?.message ?? error)}</pre>; }',
+        // a fresh router per mount, so an error in one state does not stick to the next
+        "function SpRouted({ children }: any) { const router = React.useMemo(() => spCreateRouter({ routeTree: spRootRoute({ component: () => React.useContext(SpInner), errorComponent: SpRouteError }), history: spMemoryHistory({ initialEntries: ['/'] }), defaultErrorComponent: SpRouteError }), []); return <SpInner.Provider value={children}><SpRouterProvider router={router} /></SpInner.Provider>; }",
+      );
+    }
+  }
   const open = providers.map(([n, p]) => `<${n} ${p}>`).join('');
   const close = providers
     .map(([n]) => `</${n}>`)
@@ -313,12 +334,12 @@ function Harness() {
   // key={state}: each state starts from a clean tree (fresh QueryClient, cleared error boundary)
   return (
     <Boundary key={state} state={state}>
-      ${open}<React.Suspense fallback={null}><div id="artifact-root" data-state={state}>${(target.wrap ?? []).map((w, i) => `<SpWrap${i}${w.open ? ' defaultOpen' : ''}>`).join('')}<Comp {...FIXTURES[state]!.props} />${(
+      ${open}<React.Suspense fallback={null}>${tanstack ? '<SpRouted>' : ''}<div id="artifact-root" data-state={state}>${(target.wrap ?? []).map((w, i) => `<SpWrap${i}${w.open ? ' defaultOpen' : ''}>`).join('')}<Comp {...FIXTURES[state]!.props} />${(
         target.wrap ?? []
       )
         .map((_, i) => `</SpWrap${i}>`)
         .reverse()
-        .join('')}</div></React.Suspense>${close}
+        .join('')}</div>${tanstack ? '</SpRouted>' : ''}</React.Suspense>${close}
     </Boundary>
   );
 }
