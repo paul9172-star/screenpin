@@ -8,6 +8,7 @@ on:
       - "examples/demo-next/**"
       - "packages/**"
       - "cli/**"
+      - "action.yml"
 
 concurrency:
   group: screenproof-${{ github.event.pull_request.number }}
@@ -31,36 +32,10 @@ jobs:
         with:
           node-version: 20
           cache: pnpm
-      - name: Install (no lifecycle scripts)
-        run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Build CLI
-        run: pnpm --filter @screenproof/cli build
-      # reuse bundles of components unchanged since the last push to this PR (FinOps: most pushes touch a few files)
-      - name: Restore bundle cache
-        uses: actions/cache@v4
+      # the action from this checkout (same as `uses: paul9172-star/screenproof@main` in other repos)
+      - uses: ./
         with:
-          path: .screenproof-cache
-          key: screenproof-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-          restore-keys: screenproof-${{ github.event.pull_request.number }}-
-      - name: Generate artifacts
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          root: examples/demo-next
           # hosted viewer (docs/DEPLOY.md): uploads only when both are set, otherwise links the artifact zip
-          SCREENPROOF_VIEWER_URL: ${{ vars.SCREENPROOF_VIEWER_URL }}
-          SCREENPROOF_UPLOAD_TOKEN: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
-        run: |
-          node cli/bin/screenproof.mjs run \
-            --root examples/demo-next \
-            --base "${{ github.event.pull_request.base.sha }}" \
-            --head "${{ github.event.pull_request.head.sha }}" \
-            --pr "${{ github.event.pull_request.number }}" \
-            --cache-dir .screenproof-cache \
-            --comment
-      - name: Upload artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenproof-artifacts
-          path: examples/demo-next/.pr-artifact/
-          include-hidden-files: true
-          retention-days: 7
+          viewer-url: ${{ vars.SCREENPROOF_VIEWER_URL }}
+          upload-token: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}

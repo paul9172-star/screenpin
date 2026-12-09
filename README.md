@@ -1,112 +1,117 @@
-# Screenproof (가칭)
+# Screenproof
 
-PR이 열리면 **바뀐 화면 컴포넌트만** 떼어 단일 HTML로 렌더하고, PR에 결과 코멘트를 남기는 리뷰 봇입니다. **Storybook 스토리를 쓰지 않아도** 동작합니다.
+PR이 열리면 **바뀐 화면 컴포넌트만** 떼어 상태 5가지(기본·로딩·빈값·에러·긴 글)로 렌더하고, PR에 리뷰 코멘트와 뷰어 링크를 남기는 GitHub 봇입니다.
+**Storybook 스토리를 쓰지 않아도** 동작하고, 기획자·디자이너는 로그인 없이 링크로 화면을 보고 핀 코멘트를 남길 수 있습니다.
 
-> 2주차 범위(상태 5종 Mock, 렌더 확인, 규칙 기반 체크리스트)가 들어왔습니다. LLM 보강은 선택 기능으로 남겨 두었고, 호스팅 뷰어는 3주차입니다. 기획·개발 명세는 별도 문서(v1.1)를 따릅니다.
+- **바뀐 것만:** merge-base 대비 diff에서 변경 라인을 감싸는 컴포넌트를 찾아, 컴포넌트마다 단일 HTML로 빌드합니다
+- **상태 5가지:** Props 타입과 컴포넌트가 부르는 API의 응답 타입에서 한국어 가짜 데이터를 만들어 각 상태를 그립니다
+- **렌더 확인:** 헤드리스 Chrome으로 상태마다 열어 보고, 오류·빈 화면·모바일 가로 넘침을 잡습니다
+- **기획 관점 체크리스트:** 빈 상태에 다음 행동이 없음, 오류에 복구 방법 없음, 아이콘 버튼 이름 없음 같은 항목을 오탐이 적은 규칙으로만 짚습니다 (API 키 불필요)
+- **호스팅 뷰어:** 상태·모바일을 바꿔 보고 화면에 핀을 찍으면 PR 댓글로도 남습니다. 게스트 링크는 기간을 정해 보내고 언제든 취소할 수 있습니다
 
-## 지금 되는 것 (W1)
+## 시작하기
 
-- merge-base 기준 diff → 변경 라인을 감싸는 컴포넌트 식별 (rename·삭제만 있는 hunk 포함)
-- Props 타입 → JSON Schema
-- 격리 가능성 분류: `isolatable` / `needs_mock` / `needs_app_shell` (로컬 import를 2단계까지 따라가 서버 코드 탐지)
-- 컴포넌트별 단일 HTML 번들 (Vite + `vite-plugin-singlefile`, CSS/JS/자산 인라인, 소스맵 없음)
-- 격리 실패 시 사유가 적힌 폴백 카드
-- **상태 5종** (기본·로딩·빈값·에러·긴 글): Props 타입에서 한국어 Mock을 만들어 번들 하나에 담습니다. HTML을 그냥 열면 아래쪽 툴바(키보드 1~5)로, 뷰어에서는 `?state=`나 `postMessage`(nonce 검증)로 바꿉니다
-- 상태마다 실제로 화면이 달라지는지 판정해 PR 코멘트에 `상태 커버리지`(예: `⚠️ 3/5 (로딩·에러 없음)`)로 표시
-- **기획 관점 체크리스트** (API 키 불필요): 빈 상태에 다음 행동이 없음, 빈 목록 안내 없음, 오류 화면에 복구 방법 없음, 로딩 화면 없음, 동작 중·실패 화면을 표현할 방법 없음, `key={index}`, 이미지 `alt` 없음, 아이콘 버튼 `aria-label` 없음, 제출 중복 클릭, 삭제 확인 없음, 금액 형식, 그리고 렌더 결과에서 나온 상태별 렌더 오류·빈 화면·모바일 가로 넘침. 정확도가 높은 패턴만 잡아 심각도 순으로 최대 10건을 코멘트에 붙입니다
-- **렌더 확인**: 설치된 Chrome(또는 `SCREENPROOF_CHROME`에 지정한 브라우저)으로 번들을 열어 5개 상태를 차례로 바꿔 보고, 상태별로 정상·빈 화면·렌더 오류를 판정합니다. 상태별 스크린샷은 `components/<id>/shots/`에 남습니다. 브라우저가 없으면 건너뛰고 코멘트에 "렌더 미확인"으로 적습니다 (`--no-render`로 끌 수 있음)
-- PR 코멘트 1개 유지(upsert), `.pr-artifact/manifest.json`
-
-## 빠른 시작
+레포에 붙이는 데 필요한 건 워크플로 파일 하나입니다. 대상 레포 폴더에서:
 
 ```bash
-corepack enable
-pnpm install
-
-# 레포 안의 데모 앱으로 실행 (최근 1커밋 대비)
-pnpm sp run --root examples/demo-next --base HEAD~1 --dry-run
-
-# 다른 레포에서 실행 (그 레포의 의존성이 설치돼 있어야 합니다)
-pnpm sp doctor --root ~/code/my-app
-pnpm sp run --root ~/code/my-app --base origin/main --dry-run
+npx @screenproof/cli init                 # 워크플로와 설정 초안을 그 레포에 맞춰 만듭니다
+npx @screenproof/cli init --root apps/web # 모노레포면 앱 폴더를 지정
 ```
 
-결과는 `<root>/.pr-artifact/`에 생깁니다.
+만들어지는 워크플로의 핵심은 이렇습니다.
 
+```yaml
+- uses: actions/checkout@v4
+  with: { fetch-depth: 0 }
+- uses: actions/setup-node@v4
+  with: { node-version: 22, cache: npm }
+- run: npm ci --ignore-scripts
+- uses: paul9172-star/screenproof@main
+  with:
+    viewer-url: ${{ vars.SCREENPROOF_VIEWER_URL }}
+    upload-token: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
 ```
-.pr-artifact/
-├── manifest.json
-├── comment.md                       # --dry-run 또는 --comment일 때
-└── components/<id>/index.html       # 렌더 번들 또는 폴백 카드
+
+뷰어 없이도 동작합니다. 그 경우 코멘트에는 뷰어 링크 대신 결과 zip 링크가 달립니다.
+호스팅 뷰어 배포와 레포 연결은 [`docs/DEPLOY.md`](docs/DEPLOY.md)에 단계별로 있습니다.
+
+### Action 입력값
+
+| 입력 | 기본값 | 설명 |
+|---|---|---|
+| `root` | `.` | 앱 폴더 (package.json 위치) |
+| `viewer-url` | | 호스팅 뷰어 주소 |
+| `upload-token` | | 뷰어 업로드 토큰 |
+| `github-token` | `github.token` | PR 코멘트를 쓸 토큰 (`pull-requests: write` 권한 필요) |
+| `cache` | `true` | 바뀌지 않은 컴포넌트의 번들을 다음 푸시에 재사용 |
+| `keep-artifacts` | `true` | 결과 폴더를 Actions 아티팩트로 7일 보관 |
+
+## 로컬에서 실행
+
+```bash
+npx @screenproof/cli doctor                              # 실행 환경 점검
+npx @screenproof/cli run --base origin/main --dry-run    # PR 코멘트 대신 파일로 저장
 ```
+
+결과는 `.pr-artifact/`에 생깁니다. `components/<id>/index.html`을 브라우저로 열면 아래쪽 툴바(키보드 1~5)로 상태를 바꿔 볼 수 있습니다.
 
 ## 설정 파일 (`screenproof.config.ts`)
 
-자동 감지로 안 되는 것만 적습니다. 모든 항목은 선택입니다. Storybook의 `preview.tsx` 데코레이터와 같은 역할입니다.
+자동 감지로 안 되는 것만 적습니다. 모든 항목은 선택이고, `init`이 감지 결과를 주석으로 적은 초안을 만들어 줍니다.
+Storybook의 `preview.tsx` 데코레이터와 같은 역할입니다.
 
 ```ts
-// screenproof.config.ts (프로젝트 루트)
 export default {
-  // 모든 컴포넌트를 감쌀 컴포넌트. 앱 레이아웃의 Provider를 옮겨 오면 됩니다
+  // 모든 컴포넌트를 감쌀 컴포넌트. props가 필요한 앱 Provider(로그인 세션, 데이터 클라이언트)를 옮겨 오면 됩니다
   decorator: './screenproof/decorator.tsx',
   // 전역 스타일시트 (자동 감지 대신)
   css: './app/globals.css',
-  // 환경변수 값 (기본 placeholder 위에 덮어씀, 비밀 값은 넣지 마세요)
+  // 환경변수 값 (기본은 안전한 가짜 값, 비밀 값은 넣지 마세요)
   env: { NEXT_PUBLIC_API_URL: 'https://api.example.com' },
-  // 모듈 바꿔치기: API 호출 모듈을 Mock으로
+  // 모듈 바꿔치기: 데이터를 불러오는 모듈을 가짜로
   mocks: { '@/lib/api': './screenproof/mocks/api.ts' },
-  // 측정에서 뺄 파일
+  // 검사하지 않을 파일
   exclude: ['src/legacy/**'],
 };
 ```
 
 ```tsx
 // screenproof/decorator.tsx
-import { SidebarProvider } from '@/components/ui/sidebar';
-import { SearchProvider } from '@/context/search-provider';
-
 export default function Decorator({ children, state }: { children: React.ReactNode; state: string }) {
-  return (
-    <SearchProvider>
-      <SidebarProvider>{children}</SidebarProvider>
-    </SearchProvider>
-  );
+  return <SessionProvider session={null}>{children}</SessionProvider>;
 }
 ```
 
 PR 코멘트에 "🧩 단독 렌더 불가"나 "⚠️ 스타일 미적용 의심"이 나오면 이 파일로 해결할 수 있습니다.
 
-## 호스팅 뷰어
+## 가짜 데이터는 어디서 오나요
 
-`apps/viewer`는 Cloudflare Workers·R2·D1로 도는 뷰어입니다. `--upload <뷰어 주소>`(또는 `SCREENPROOF_VIEWER_URL`)와 `SCREENPROOF_UPLOAD_TOKEN`을 주면 결과를 올리고, PR 코멘트에 뷰어 링크를 답니다. 뷰어에서 상태 5종·모바일을 바꿔 보고, 화면에 핀을 찍어 코멘트를 남기면 PR 댓글로도 달립니다. 배포 방법은 [`docs/DEPLOY.md`](docs/DEPLOY.md)를 보세요.
-
-## 같은 PR의 재실행 캐시
-
-`--cache-dir <dir>`을 주면 지난 실행 이후 바뀌지 않은 컴포넌트(파일과 그 import 전체, lock 파일, 설정, 전역 CSS, 레이아웃이 같은 경우)의 번들과 렌더 결과를 재사용합니다. GitHub Actions에서는 `actions/cache`로 PR별로 보관합니다(`.github/workflows/screenproof.yml` 참고). 18개 컴포넌트 레포에서 재실행이 47초에서 4초로 줄었습니다.
-
-## 측정 코퍼스
-
-공개 레포 21개로 렌더 정상률·크래시·스타일 미적용·시간·용량을 한 번에 재고, 기준선 대비 회귀를 표시합니다. 사용법은 [`tools/corpus/README.md`](tools/corpus/README.md)를 보세요.
+- **Props:** 타입에서 만듭니다. 이름을 보고 그럴듯한 값을 넣습니다 (email → 주소 형식, deadline → 앞으로의 날짜, price → 금액).
+- **컴포넌트가 직접 부르는 API:** 코드에 응답 타입이 적혀 있으면 그 모양대로 응답합니다.
+  `(await res.json()) as Payload`, `const data: Payload = await res.json()`, `async function getJobs(): Promise<Job[]>`, `useSWR<Stats>('/api/stats', …)`처럼요.
+  프로젝트 안의 훅과 함수를 두 단계까지 따라갑니다 (`useJobs()` → `getJobs()` → `fetch`).
+- **상태별:** 로딩은 응답을 멈춰 두고, 빈값은 빈 목록으로, 에러는 요청 실패로 답합니다.
 
 ## 구조
 
 ```
-packages/core      diff · git · 컴포넌트 추출(ts-morph) · Props 스키마 · 분류
-packages/bundler   하네스 · Next.js shim · Vite 단일 HTML 빌드 · 폴백 카드
-packages/github    코멘트 마커 · 템플릿 · upsert · REST 클라이언트
-cli                run / doctor · 번들 캐시 · 빌드(cli/dist, plain node 실행)
-examples/demo-next Next 15 · React 19 · Tailwind v4 데모 (PR 시 dogfooding)
-tools/isolation-spike  착수 전 격리 성공률 측정 스크립트
-tools/corpus       공개 레포 측정 코퍼스
+packages/core      diff · 컴포넌트 추출(ts-morph) · Props·API 응답 스키마 · 가짜 데이터 · 분류 · 체크리스트 규칙
+packages/bundler   하네스 · 프레임워크 shim · Vite 단일 HTML 빌드 · 렌더 확인 · 폴백 카드
+packages/github    PR 코멘트 템플릿 · upsert
+cli                run / doctor / init · 번들 캐시 · 뷰어 업로드
+apps/viewer        호스팅 뷰어 (Cloudflare Workers · R2 · D1): 서명 링크 · 핀 코멘트 · 게스트 링크
+action.yml         GitHub Action
+examples/demo-next Next 15 · React 19 · Tailwind v4 데모 (이 레포의 PR에서 직접 돌려 봄)
+tools/corpus       공개 레포 21개로 렌더 정상률·회귀를 재는 측정 코퍼스
 ```
 
 ## 한계
 
-- App Router의 레이아웃과 서버 컴포넌트를 재현하지 않습니다. 클라이언트 컴포넌트의 시각 검수에 맞춰져 있고, 나머지는 폴백으로 정직하게 표기합니다.
-- Mock은 Props 타입에서만 만듭니다. 데이터 훅(react-query 등)의 응답 Fixture는 아직 없어서, 그런 컴포넌트의 기본 상태는 로딩처럼 보일 수 있습니다.
-- 렌더 확인은 "오류 없이, 스타일이 입혀진 채 무언가 그려졌는가"까지입니다. 레이아웃이 맞는지는 스크린샷이나 HTML로 사람이 봐야 합니다.
-- 번들은 브라우저에서 실행되는 코드라, 링크를 받은 사람은 코드를 볼 수 있습니다. 보안 경계는 접근 통제입니다.
+- App Router의 레이아웃과 서버 컴포넌트는 재현하지 않습니다. 클라이언트 컴포넌트의 시각 검수용이고, 그릴 수 없는 것은 폴백 카드로 사유를 적습니다.
+- API 가짜 데이터는 응답 타입이 코드에 적혀 있을 때만 만듭니다. 타입 없는 요청, axios·tRPC·Supabase 클라이언트는 아직 로딩 상태로 보일 수 있습니다.
+- 렌더 확인은 "오류 없이, 스타일이 입혀진 채 무언가 그려졌는가"까지입니다. 레이아웃이 맞는지는 사람이 봐야 합니다.
+- 번들은 브라우저에서 실행되는 코드라, 링크를 받은 사람은 코드를 볼 수 있습니다. 보안 경계는 링크 접근 통제입니다.
 
-## 라이선스
+## 기여·라이선스
 
 MIT. 기여는 DCO(`git commit -s`)로 받습니다. [CONTRIBUTING.md](CONTRIBUTING.md)를 보세요.

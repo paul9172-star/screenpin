@@ -1,30 +1,43 @@
 {
   "name": "@screenproof/cli",
   "version": "0.1.0",
-  "description": "PR의 바뀐 화면 컴포넌트만 떼어 단일 HTML로 렌더하고 PR 코멘트를 다는 CLI (가칭 Screenproof)",
+  "description": "PR에서 바뀐 화면 컴포넌트만 상태 5가지로 렌더하고, PR에 리뷰 코멘트와 뷰어 링크를 남기는 CLI",
+  "keywords": ["pull-request", "code-review", "ui-review", "react", "nextjs", "vite", "github-actions", "screenshot"],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/paul9172-star/screenproof.git",
+    "directory": "cli"
+  },
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "bin": {
     "screenproof": "./bin/screenproof.mjs"
   },
+  "files": ["bin", "dist", "README.md"],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "prepack": "node build.mjs"
   },
   "dependencies": {
-    "@screenproof/bundler": "workspace:*",
-    "@screenproof/core": "workspace:*",
-    "@screenproof/github": "workspace:*",
     "@vitejs/plugin-react": "4.3.4",
     "playwright-core": "1.65.1",
     "ts-morph": "24.0.0",
-    "tsx": "4.19.2",
     "vite": "5.4.11",
     "vite-plugin-singlefile": "2.0.3"
   },
   "devDependencies": {
-    "esbuild": "0.21.5"
+    "@screenproof/bundler": "workspace:*",
+    "@screenproof/core": "workspace:*",
+    "@screenproof/github": "workspace:*",
+    "esbuild": "0.21.5",
+    "tsx": "4.19.2"
   },
-  "files": ["bin", "dist"]
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -31,15 +31,6 @@ importers:
 
   cli:
     dependencies:
-      '@screenproof/bundler':
-        specifier: workspace:*
-        version: link:../packages/bundler
-      '@screenproof/core':
-        specifier: workspace:*
-        version: link:../packages/core
-      '@screenproof/github':
-        specifier: workspace:*
-        version: link:../packages/github
       '@vitejs/plugin-react':
         specifier: 4.3.4
         version: 4.3.4(vite@5.4.11(@types/node@22.10.2)(lightningcss@1.33.0))
@@ -49,9 +40,6 @@ importers:
       ts-morph:
         specifier: 24.0.0
         version: 24.0.0
-      tsx:
-        specifier: 4.19.2
-        version: 4.19.2
       vite:
         specifier: 5.4.11
         version: 5.4.11(@types/node@22.10.2)(lightningcss@1.33.0)
@@ -59,9 +47,21 @@ importers:
         specifier: 2.0.3
         version: 2.0.3(rollup@4.70.0)(vite@5.4.11(@types/node@22.10.2)(lightningcss@1.33.0))
     devDependencies:
+      '@screenproof/bundler':
+        specifier: workspace:*
+        version: link:../packages/bundler
+      '@screenproof/core':
+        specifier: workspace:*
+        version: link:../packages/core
+      '@screenproof/github':
+        specifier: workspace:*
+        version: link:../packages/github
       esbuild:
         specifier: 0.21.5
         version: 0.21.5
+      tsx:
+        specifier: 4.19.2
+        version: 4.19.2
 
   examples/demo-next:
     dependencies:
