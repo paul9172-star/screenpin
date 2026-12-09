@@ -1,5 +1,5 @@
 // Local viewer with in-memory R2 and SQLite standing in for D1.
-//   pnpm --filter @screenpin/viewer dev -- --from <.pr-artifact folder> [--port 8787]
+//   pnpm --filter @screenpin/viewer dev -- --from <.pr-artifact folder> [--port 8787] [--repo owner/name] [--pr 1]
 // Uploads the folder through the real upload API, then prints the viewer link. GitHub comments are logged.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -8,7 +8,14 @@ import { parseArgs } from 'node:util';
 import { createHandler } from '../src/worker';
 import { testEnv } from '../test/fakes';
 
-const { values } = parseArgs({ options: { from: { type: 'string' }, port: { type: 'string', default: '8787' } } });
+const { values } = parseArgs({
+  options: {
+    from: { type: 'string' },
+    port: { type: 'string', default: '8787' },
+    repo: { type: 'string', default: 'local/dev' },
+    pr: { type: 'string', default: '1' },
+  },
+});
 const port = Number(values.port);
 const origin = `http://localhost:${port}`;
 const fakeGitHub = (async (url: string, init: RequestInit) => {
@@ -44,7 +51,7 @@ server.listen(port, async () => {
     await fetch(`${origin}/api/runs`, {
       method: 'POST',
       headers: { ...auth, 'content-type': 'application/json' },
-      body: JSON.stringify({ repo: 'local/dev', pr: 1, sha: manifest.head_sha ?? 'dev' }),
+      body: JSON.stringify({ repo: values.repo, pr: Number(values.pr), sha: manifest.head_sha ?? 'dev' }),
     })
   ).json()) as { runId: string };
   const walk = (d: string): string[] =>

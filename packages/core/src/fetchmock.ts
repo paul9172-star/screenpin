@@ -103,6 +103,15 @@ function endpointsIn(scope: Node, found: Map<string, FetchEndpoint>) {
       // the response type the code states: `as T` / `const x: T =` on .json(), else the function's return type
       const type = jsonTypeAfter(fn, call.getStart()) ?? returnTypeOf(fn);
       if (useful(type)) addEndpoint(found, prefix, type, call);
+    } else if (/^use(Suspense)?(Infinite)?Query$/.test(name)) {
+      // useQuery<Item[]>({ queryFn: () => fetch(`/api/cart/${id}`).then((r) => r.json()) })
+      const typeArg = call.getTypeArguments()[0]?.getType();
+      if (!useful(typeArg)) continue;
+      const inner = call
+        .getDescendantsOfKind(SyntaxKind.CallExpression)
+        .find((c) => Node.isIdentifier(c.getExpression()) && c.getExpression().getText() === 'fetch');
+      const prefix = urlPrefix(inner?.getArguments()[0]);
+      if (prefix && inner && methodOf(inner.getArguments()[1]) === 'GET') addEndpoint(found, prefix, typeArg, call);
     } else if (/^useSWR(Immutable)?$/.test(name)) {
       // useSWR<Payload>('/api/jobs', fetcher): the key is the URL the fetcher requests
       const prefix = urlPrefix(call.getArguments()[0]);

@@ -241,3 +241,24 @@ describe('envValue', () => {
     process.env.SCREENPROOF_T = '';
   });
 });
+
+describe('product names', () => {
+  it('names an item with a price like a product, and a person otherwise', () => {
+    const item: JsonSchema = {
+      type: 'object',
+      properties: { name: { type: 'string' }, price: { type: 'number' } },
+    };
+    const user: JsonSchema = { type: 'object', properties: { name: { type: 'string' }, email: { type: 'string' } } };
+    expect((mockValue(item, 'default') as any).name).toBe('무선 이어폰');
+    expect((mockValue(user, 'default') as any).name).toBe('김민수');
+  });
+});
+
+describe('bounded numbers in longText', () => {
+  it('keeps rates and percentages in range instead of 9 digits', () => {
+    const n: JsonSchema = { type: 'number' };
+    expect(mockValue(n, 'longText', 'rate')).toBe(0.99);
+    expect(mockValue(n, 'longText', 'progressPercent')).toBe(100);
+    expect(mockValue(n, 'longText', 'price')).toBe(987654321);
+  });
+});

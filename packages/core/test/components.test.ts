@@ -408,16 +408,20 @@ export function useJobs() { return useQuery({ queryKey: ['jobs'], queryFn: getJo
       `import { useJobs } from './hooks';
 import { getMe } from './api';
 declare function useSWR<T>(key: string, f: (u: string) => Promise<T>): { data?: T };
+declare function useQuery<T>(o: { queryKey: unknown[]; queryFn: () => Promise<T> }): { data?: T };
 type Stats = { open: number; closed: number };
+type Item = { id: string; price: number };
 export function List() {
   const { data } = useJobs();
   const me = getMe();
   const s = useSWR<Stats>('/api/stats', (u) => fetch(u).then((r) => r.json()));
+  const cartId = 'c1';
+  const cart = useQuery<Item[]>({ queryKey: ['cart'], queryFn: () => fetch(\`/api/cart/\${cartId}\`).then((r) => r.json()) });
   return null;
 }`,
     );
     const eps = fetchEndpoints(sf);
-    expect(eps.map((e) => e.prefix).sort()).toEqual(['/api/jobs', '/api/me', '/api/stats']);
+    expect(eps.map((e) => e.prefix).sort()).toEqual(['/api/cart', '/api/jobs', '/api/me', '/api/stats']);
     expect(eps.find((e) => e.prefix === '/api/jobs')!.schema.type).toBe('array');
   });
 });

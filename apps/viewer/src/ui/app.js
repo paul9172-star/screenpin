@@ -215,7 +215,7 @@
             { class: 'name' },
             c.display_name,
             renderBadge(c),
-            pinCount(c.id) ? h('span', { class: 'badge pin' }, '📍' + pinCount(c.id)) : null,
+            pinCount(c.id) ? h('span', { class: 'badge pin-count' }, '📍' + pinCount(c.id)) : null,
           ),
           h('div', { class: 'sub', title: c.file }, c.file + (coverage(c) ? ' · 상태 ' + coverage(c) : '')),
         ),
