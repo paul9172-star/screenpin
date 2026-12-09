@@ -64,13 +64,7 @@ npx wrangler secret put UPLOAD_TOKEN < upload-token.txt
 printf '내계정/내레포,내계정/screenproof' | npx wrangler secret put ALLOWED_REPOS
 ```
 
-핀 코멘트·승인 의사를 PR 댓글로도 남기려면 (선택) 댓글을 쓸 GitHub 토큰을 넣습니다.
-fine-grained 토큰을 만들고 **Repository access는 댓글을 달 레포만**, 권한은 **Pull requests: Read and write** 하나만 줍니다.
-본인 계정으로 만든 토큰이면 댓글이 본인 이름으로 달립니다 (봇 이름으로 달리게 하려면 봇 계정에서 만드세요).
-
-```bash
-npx wrangler secret put GITHUB_TOKEN
-```
+핀 코멘트·승인 의사를 PR 댓글로도 남기려면 (선택) 아래 "PR 댓글 연동" 중 하나를 설정합니다.
 
 다 넣은 뒤 `npx wrangler secret list`로 확인하고, `/healthz`가 여전히 `ok`인지 봅니다. 비밀 값은 넣는 즉시 반영돼서 다시 배포할 필요가 없습니다.
 
@@ -84,26 +78,69 @@ npx wrangler secret put GITHUB_TOKEN
 |---|---|---|
 | Secret | `SCREENPROOF_UPLOAD_TOKEN` | `upload-token.txt`의 값 |
 | Variable (Variables 탭) | `SCREENPROOF_VIEWER_URL` | 3단계의 주소 (끝 `/` 없이) |
-| Secret | `SCREENPROOF_REPO_TOKEN` | screenproof 레포가 **비공개인 동안만**. fine-grained 토큰, Repository access는 `screenproof` 하나, 권한은 **Contents: Read-only** |
 
-### 5-2. 워크플로
+### 5-2. 워크플로와 설정 초안: `screenproof init`
 
-[`docs/workflows/screenproof.yml`](workflows/screenproof.yml)을 대상 레포의 `.github/workflows/screenproof.yml`로 복사해 **기본 브랜치(main)에 먼저** 올립니다.
-PR 브랜치는 main에서 새로 따야 워크플로가 들어 있습니다. ✏️ 표시가 있는 세 곳(화면 폴더, Node 버전, 설치 명령)은 레포에 맞게 고칩니다.
-기본값은 npm, Node 22, `app/`·`src/`·`design-system/` 폴더 기준입니다.
+대상 레포 폴더에서 실행하면 그 레포에 맞춘 파일 두 개를 만들어 줍니다 (패키지 매니저, Node 버전, 화면 폴더, 모노레포 앱 폴더를 자동으로 맞춥니다).
 
-`screenproof.config.ts`는 선택입니다. 앱 전용 Provider(로그인 세션, 데이터 클라이언트 등)가 없으면 화면을 못 그리는 컴포넌트가 있을 때만 추가하세요.
+```bash
+npx @screenproof/cli init                 # 레포 루트가 앱이면
+npx @screenproof/cli init --root apps/web # 모노레포면 앱 폴더
+npx @screenproof/cli init --dry-run       # 쓰지 않고 내용만 보기
+```
+
+- `.github/workflows/screenproof.yml`: PR마다 Screenproof Action(`paul9172-star/screenproof@main`)을 돌립니다
+- `screenproof.config.ts`: 자동 감지 결과를 주석으로 적은 설정 초안 (모두 선택 항목, 필요 없으면 지워도 됨)
+
+npm 패키지를 아직 올리지 않았다면 [`docs/workflows/screenproof.yml`](workflows/screenproof.yml)을 복사해도 같습니다 (npm, Node 22, `app/`·`src/`·`design-system/` 기준).
+두 파일은 **기본 브랜치(main)에 먼저** 올리세요. PR 브랜치는 그 뒤에 main에서 딴 것부터 워크플로가 들어 있습니다.
+
+### 5-3. screenproof 레포가 비공개인 동안 (한 번만)
+
+다른 레포의 워크플로가 비공개 레포의 Action을 쓰려면 허락이 필요합니다.
+**screenproof 레포 → Settings → Actions → General → Access**에서
+**"Accessible from repositories owned by the user 'paul9172-star'"**를 고르고 Save.
+이렇게 하면 예전 방식의 `SCREENPROOF_REPO_TOKEN`은 필요 없습니다 (이미 넣었다면 지워도 됩니다).
 
 ## 6. 확인
 
 **Draft가 아닌 일반 PR**로 화면 파일을 하나 고쳐 올립니다 (Draft는 건너뜁니다. Draft로 열었다면 "Ready for review"를 누르세요).
 Screenproof 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 성공입니다. 링크를 열어 상태를 바꿔 보고, 📍 코멘트로 핀을 하나 찍어 보세요.
-4단계에서 `GITHUB_TOKEN`을 넣었다면 PR에 댓글이 달립니다.
+"PR 댓글 연동"을 설정했다면 PR에 댓글이 달립니다.
 
 안 될 때:
 - 링크 대신 "아티팩트 다운로드"만 보이면: `SCREENPROOF_VIEWER_URL`(Variable)과 `SCREENPROOF_UPLOAD_TOKEN`(Secret)이 둘 다 있는지, 종류가 바뀌지 않았는지 확인하세요.
 - Actions 로그에 `허용되지 않은 레포입니다`: `npx wrangler secret put ALLOWED_REPOS`로 그 레포를 목록에 넣으세요 (다시 배포할 필요 없음).
-- `Checkout Screenproof` 단계 실패: `SCREENPROOF_REPO_TOKEN`의 레포 범위와 Contents 읽기 권한을 확인하세요.
+- `Unable to resolve action paul9172-star/screenproof` 오류: 5-3의 Access 설정을 확인하세요.
+
+## PR 댓글 연동 (선택)
+
+뷰어에서 찍은 핀과 승인 의사를 PR 댓글로도 남깁니다. 둘 중 하나만 하면 됩니다. 둘 다 있으면 GitHub App을 씁니다.
+
+### A. GitHub App (권장: 댓글이 `앱이름[bot]`으로 달림)
+
+1. GitHub → Settings → Developer settings → **GitHub Apps → New GitHub App**
+   - GitHub App name: 겹치지 않는 이름 (예: `screenproof-내계정`)
+   - Homepage URL: 뷰어 주소
+   - Webhook: **Active 체크 해제**
+   - Repository permissions → **Pull requests: Read and write** (나머지는 No access)
+   - Where can this GitHub App be installed: **Only on this account**
+2. 만든 뒤 **App ID**를 확인하고, 아래 **Generate a private key**로 `.pem` 파일을 받습니다.
+3. 왼쪽 **Install App** → 댓글을 달 레포만 골라 설치합니다.
+4. 뷰어에 넣습니다 (`apps/viewer`에서):
+   ```bash
+   printf '<App ID>' | npx wrangler secret put GITHUB_APP_ID
+   npx wrangler secret put GITHUB_APP_PRIVATE_KEY < ~/Downloads/<앱이름>.<날짜>.private-key.pem
+   ```
+   넣은 뒤 `.pem` 파일은 지우세요.
+
+### B. 개인 토큰 (간단: 댓글이 토큰 주인 이름으로 달림)
+
+fine-grained 토큰을 만들고 **Repository access는 댓글을 달 레포만**, 권한은 **Pull requests: Read and write** 하나만 줍니다.
+
+```bash
+npx wrangler secret put GITHUB_TOKEN
+```
 
 ## 운영
 

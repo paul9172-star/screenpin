@@ -1,0 +1,85 @@
+name: Screenproof
+description: PR에서 바뀐 화면 컴포넌트를 상태 5가지로 렌더하고, PR에 리뷰 코멘트와 뷰어 링크를 남깁니다.
+author: Screenproof
+branding:
+  icon: eye
+  color: green
+
+# Use after checkout (fetch-depth: 0) and installing the project's dependencies:
+#   - uses: paul9172-star/screenproof@main
+#     with:
+#       viewer-url: ${{ vars.SCREENPROOF_VIEWER_URL }}
+#       upload-token: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
+# Needs `permissions: pull-requests: write` for the comment. Runs only on pull_request events.
+inputs:
+  root:
+    description: 앱 폴더 (package.json 위치). 모노레포면 apps/web 처럼
+    default: "."
+  viewer-url:
+    description: 호스팅 뷰어 주소. 비우면 뷰어 링크 대신 아티팩트 zip 링크를 답니다
+    default: ""
+  upload-token:
+    description: 호스팅 뷰어 업로드 토큰
+    default: ""
+  github-token:
+    description: PR 코멘트를 쓸 토큰
+    default: ${{ github.token }}
+  cache:
+    description: 바뀌지 않은 컴포넌트의 번들을 다음 푸시에 재사용
+    default: "true"
+  keep-artifacts:
+    description: 결과 폴더를 Actions 아티팩트로 7일 보관
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Not a pull request
+      if: "!startsWith(github.event_name, 'pull_request')"
+      shell: bash
+      run: echo "::warning::Screenproof는 pull_request 이벤트에서만 동작합니다 (지금 ${{ github.event_name }})"
+
+    # The action's own checkout lives outside the project, so the project's tsconfig globs never see it.
+    - name: Install Screenproof
+      if: startsWith(github.event_name, 'pull_request')
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile --ignore-scripts
+        pnpm --filter @screenproof/cli build
+
+    - name: Restore bundle cache
+      if: startsWith(github.event_name, 'pull_request') && inputs.cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.root }}/.screenproof-cache
+        key: screenproof-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+        restore-keys: screenproof-${{ github.event.pull_request.number }}-
+
+    - name: Render changed screens and comment
+      if: startsWith(github.event_name, 'pull_request')
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        SCREENPROOF_VIEWER_URL: ${{ inputs.viewer-url }}
+        SCREENPROOF_UPLOAD_TOKEN: ${{ inputs.upload-token }}
+        SP_ROOT: ${{ inputs.root }}
+        SP_BASE: ${{ github.event.pull_request.base.sha }}
+        SP_HEAD: ${{ github.event.pull_request.head.sha }}
+        SP_PR: ${{ github.event.pull_request.number }}
+        SP_CACHE: ${{ inputs.cache }}
+      run: |
+        args=(run --root "$SP_ROOT" --base "$SP_BASE" --head "$SP_HEAD" --pr "$SP_PR" --comment)
+        if [ "$SP_CACHE" = "true" ]; then args+=(--cache-dir "$SP_ROOT/.screenproof-cache"); fi
+        node "$GITHUB_ACTION_PATH/cli/bin/screenproof.mjs" "${args[@]}"
+
+    - name: Keep artifacts (7 days)
+      if: always() && startsWith(github.event_name, 'pull_request') && inputs.keep-artifacts == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: screenproof-artifacts
+        path: ${{ inputs.root }}/.pr-artifact/
+        include-hidden-files: true
+        retention-days: 7
+        if-no-files-found: ignore

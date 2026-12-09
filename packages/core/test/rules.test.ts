@@ -173,3 +173,55 @@ describe('rankFindings', () => {
     expect(ranked[0]!.severity).toBe('high');
   });
 });
+
+describe('pilot false positives (pm-job-dashboard)', () => {
+  it('counts nested text as a button label', () => {
+    expect(
+      ids(`export function Row({ company, onToggle }: { company: string; onToggle: () => void }) {
+  return <button type="button" onClick={onToggle}><svg /><span className="truncate">{company}</span></button>;
+}`),
+    ).not.toContain('aria-label-icon-only');
+    expect(
+      ids(`export function X({ onClose }: { onClose: () => void }) {
+  return <button type="button" onClick={onClose}><svg /><span className="sr-only">닫기</span></button>;
+}`),
+    ).not.toContain('aria-label-icon-only');
+    // an icon wrapped in a span is still icon-only
+    expect(
+      ids(`export function Y({ onClose }: { onClose: () => void }) {
+  return <button type="button" onClick={onClose}><span className={"i"}><svg /></span></button>;
+}`),
+    ).toContain('aria-label-icon-only');
+  });
+
+  it('does not ask for a CTA on an inline notice or a "please wait" message', () => {
+    expect(
+      ids(`export function Detail({ duties, reading }: { duties: string[]; reading: boolean }) {
+  return <div><ul>{duties.map((d) => <li key={d}>{d}</li>)}</ul>{!reading && !duties.length && <p>요강이 아직 없어요</p>}</div>;
+}`),
+    ).not.toContain('empty-no-cta');
+    expect(
+      ids(`export function W({ items }: { items: string[] }) {
+  if (items.length) return null;
+  return <p>목록을 불러오는 중입니다. 잠시 후 다시 열어 보세요.</p>;
+}`),
+    ).not.toContain('empty-no-cta');
+  });
+
+  it('treats a bare total as a count, not money', () => {
+    expect(ids('export function T({ total }: { total: number }) { return <p>{total}개</p>; }')).not.toContain(
+      'number-no-locale',
+    );
+    expect(
+      ids('export function T({ totalPrice }: { totalPrice: number }) { return <p>{totalPrice}원</p>; }'),
+    ).toContain('number-no-locale');
+  });
+
+  it('suggests without shopping-mall examples', () => {
+    const all = check(`export function E({ items }: { items: string[] }) {
+  if (items.length) return null;
+  return <section><button type="button"><svg /></button><p>비었어요</p></section>;
+}`);
+    for (const f of all) expect(f.suggestion).not.toMatch(/장바구니|상품/);
+  });
+});

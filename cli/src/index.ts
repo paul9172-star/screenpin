@@ -1,12 +1,20 @@
 import { parseArgs } from 'node:util';
 import { doctor } from './doctor';
+import { init } from './init';
 import { VERSION, run } from './run';
 
-const HELP = `screenproof ${VERSION} (가칭)
+const HELP = `screenproof ${VERSION}
 
 사용법:
   screenproof run [옵션]      바뀐 컴포넌트를 찾아 단일 HTML로 렌더하고 PR 코멘트를 남깁니다
   screenproof doctor [--root] 실행 환경을 점검합니다
+  screenproof init [옵션]     이 레포에 맞는 워크플로와 설정 초안을 만듭니다
+
+init 옵션:
+  --root <dir>        앱 폴더 (모노레포면 apps/web 처럼, 기본: 현재 폴더)
+  --dry-run           파일을 쓰지 않고 내용만 출력
+  --force             이미 있는 파일도 덮어쓰기
+  --no-workflow       설정 초안만 만들기
 
 run 옵션:
   --root <dir>        앱 폴더 (package.json 위치, 기본: 현재 폴더)
@@ -41,6 +49,23 @@ async function main(): Promise<number> {
   if (cmd === 'doctor') {
     const { values } = parseArgs({ args: rest, options: { root: { type: 'string' } } });
     return doctor(values.root);
+  }
+  if (cmd === 'init') {
+    const { values } = parseArgs({
+      args: rest,
+      options: {
+        root: { type: 'string' },
+        force: { type: 'boolean', default: false },
+        'dry-run': { type: 'boolean', default: false },
+        'no-workflow': { type: 'boolean', default: false },
+      },
+    });
+    return init({
+      root: values.root,
+      force: values.force,
+      dryRun: values['dry-run'],
+      workflow: !values['no-workflow'],
+    });
   }
   if (cmd === 'run') {
     const { values } = parseArgs({

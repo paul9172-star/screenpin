@@ -46,6 +46,10 @@ export type Env = {
   UPLOAD_TOKEN: string;
   /** secret, optional: token that may comment on the repos (bot account PAT or app installation token) */
   GITHUB_TOKEN?: string;
+  /** secret, optional: GitHub App id; with GITHUB_APP_PRIVATE_KEY, comments come from the App ("<name>[bot]") */
+  GITHUB_APP_ID?: string;
+  /** secret, optional: the App's private key (.pem as downloaded, PKCS#1 or PKCS#8) */
+  GITHUB_APP_PRIVATE_KEY?: string;
   /** secret (recommended): comma-separated owner/repo list allowed to upload; empty = any. A secret, not a var, so private repo names never land in wrangler.toml */
   ALLOWED_REPOS?: string;
   /** optional: days a viewer link from the PR comment stays valid (default 30) */

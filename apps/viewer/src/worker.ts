@@ -1,5 +1,6 @@
 import type { Env } from './env';
 import { pinCommentBody, postPrComment, verdictCommentBody } from './github';
+import { canComment, commentToken } from './githubApp';
 import { LIMITS, type Limit, clientOf, deleteRun, hit } from './limits';
 import { type Scope, type TokenClaims, inSeconds, safeEqual, signToken, verifyToken } from './token';
 import { viewerPage } from './ui/page';
@@ -13,7 +14,7 @@ import { viewerPage } from './ui/page';
  *   GET  /api/runs/:id?t=                member|guest   manifest + 15-min file token
  *   GET  /a/:id/<path>?t=                file           artifact, sandboxed by CSP (opaque origin)
  *   GET  /api/runs/:id/pins?t=           member|guest
- *   POST /api/runs/:id/pins?t=           member|guest   → also posted to the PR when GITHUB_TOKEN is set
+ *   POST /api/runs/:id/pins?t=           member|guest   → also posted to the PR when a GitHub App or GITHUB_TOKEN is set
  *   GET  /api/runs/:id/guest-links?t=    member         → { links }
  *   POST /api/runs/:id/guest-links?t=    member         { days?, name? } → { id, url, days }
  *   DELETE /api/runs/:id/guest-links/:g  member         revoke: the link stops working at once
@@ -319,11 +320,12 @@ export function createHandler(deps: Deps = {}) {
             .bind(id, runId, component, state, viewport, x, y, body, author, kind, now())
             .run();
           let sync: 'local' | 'synced' | 'failed' = 'local';
-          if (env.GITHUB_TOKEN) {
+          if (canComment(env)) {
             try {
+              const token = (await commentToken(env, run.repo, fetchImpl, now()))!;
               const link = `${(await guestLink(env, req, runId, ttlDays(env), { kind: 'pr' })).url}#c=${encodeURIComponent(component)}&s=${state}&pin=${id}`;
               const commentId = await postPrComment(
-                env.GITHUB_TOKEN,
+                token,
                 run.repo,
                 run.pr,
                 pinCommentBody({ component, state, viewport, x, y, body, author, authorKind: kind }, run.sha, link),
@@ -398,7 +400,7 @@ export function createHandler(deps: Deps = {}) {
           const verdict = b?.verdict === 'approve' || b?.verdict === 'changes' ? b.verdict : null;
           const author = String(b?.author ?? claims.n ?? '').trim();
           if (!verdict || !author) return fail(400, 'verdict(approve|changes)와 이름이 필요합니다');
-          if (!env.GITHUB_TOKEN) return fail(409, 'GitHub 연동이 설정되지 않았습니다 (GITHUB_TOKEN)');
+          if (!canComment(env)) return fail(409, 'GitHub 연동이 설정되지 않았습니다 (GitHub App 또는 GITHUB_TOKEN)');
           const over = await limited(env, `verdict:${runId}`, LIMITS.verdictHour);
           if (over) return over;
           const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM pins WHERE run_id = ?')
@@ -407,7 +409,7 @@ export function createHandler(deps: Deps = {}) {
           const link = (await guestLink(env, req, runId, ttlDays(env), { kind: 'pr' })).url;
           const kind = claims.s === 'member' ? 'member' : 'guest';
           await postPrComment(
-            env.GITHUB_TOKEN,
+            (await commentToken(env, run.repo, fetchImpl, now()))!,
             run.repo,
             run.pr,
             verdictCommentBody(

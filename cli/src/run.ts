@@ -680,7 +680,7 @@ async function runInner(o: RunOptions): Promise<number> {
         };
       }),
       version: VERSION,
-      issuesUrl: 'https://github.com/screenproof/screenproof/issues',
+      issuesUrl: 'https://github.com/paul9172-star/screenproof/issues',
     });
     fs.writeFileSync(path.join(outRoot, 'comment.md'), body);
     if (o.dryRun)
