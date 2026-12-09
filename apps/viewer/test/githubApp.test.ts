@@ -1,5 +1,6 @@
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import type { Env } from '../src/env';
 import { appJwt, canComment, clearTokenCache, commentToken, pemToPkcs8 } from '../src/githubApp';
 import { createHandler } from '../src/worker';
 import { hasSqlite, testEnv } from './fakes';
@@ -37,6 +38,9 @@ describe('GitHub App JWT', () => {
   });
 });
 
+// commentToken reads only the GitHub settings; no D1 needed (so these run on Node 20 too)
+const ghEnv = (extra: Partial<Env>) => ({ SIGNING_KEY: 'k', UPLOAD_TOKEN: 'u', ...extra }) as Env;
+
 describe('commentToken', () => {
   it('prefers the App, exchanges for an installation token once per repo, and caches it', async () => {
     clearTokenCache();
@@ -51,7 +55,7 @@ describe('commentToken', () => {
         );
       return new Response('nope', { status: 404 });
     }) as unknown as typeof fetch;
-    const env = testEnv({ GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY: privateKey, GITHUB_TOKEN: 'pat' });
+    const env = ghEnv({ GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY: privateKey, GITHUB_TOKEN: 'pat' });
     expect(canComment(env)).toBe(true);
     expect(await commentToken(env, 'acme/shop', fake)).toBe('ghs_install');
     expect(await commentToken(env, 'acme/shop', fake)).toBe('ghs_install');
@@ -62,9 +66,9 @@ describe('commentToken', () => {
   });
 
   it('falls back to GITHUB_TOKEN, and to nothing', async () => {
-    expect(await commentToken(testEnv({ GITHUB_TOKEN: 'pat' }), 'a/b')).toBe('pat');
-    expect(canComment(testEnv())).toBe(false);
-    expect(await commentToken(testEnv(), 'a/b')).toBeNull();
+    expect(await commentToken(ghEnv({ GITHUB_TOKEN: 'pat' }), 'a/b')).toBe('pat');
+    expect(canComment(ghEnv({}))).toBe(false);
+    expect(await commentToken(ghEnv({}), 'a/b')).toBeNull();
   });
 });
 
