@@ -216,6 +216,17 @@ export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectCon
       'locale="ko" messages={{}} onError={() => {}} getMessageFallback={({ key }: any) => key}',
     ]);
   }
+  // Lingui: runtime components (useLingui, I18nProvider-scoped Trans) need an activated i18n instance
+  if (ctx.installed('@lingui/react') && ctx.installed('@lingui/core')) {
+    imports.push(`import { I18nProvider as SpI18nProvider } from '@lingui/react';`);
+    imports.push(`import { i18n as spI18n } from '@lingui/core';`);
+    providers.push(['SpI18nProvider', "i18n={(spI18n.loadAndActivate({ locale: 'ko', messages: {} }), spI18n)}"]);
+  }
+  // nuqs outside Next (Remix, React Router, Vite): query-state hooks need an adapter
+  if (ctx.installed('nuqs') && !ctx.has('next') && ctx.resolve('nuqs/adapters/testing')) {
+    imports.push(`import { NuqsTestingAdapter as SpNuqsAdapter } from 'nuqs/adapters/testing';`);
+    providers.push(['SpNuqsAdapter', '']);
+  }
   if (ctx.has('next-auth') && ctx.installed('next-auth')) {
     imports.push(`import { SessionProvider } from 'next-auth/react';`);
     providers.push(['SessionProvider', 'session={null}']);
@@ -286,7 +297,7 @@ const noop = () => {};
 // stand-in for a required component prop (an icon, a renderer): an empty inline box that keeps the props
 const SpPlaceholder = (props: any) => React.createElement('span', { className: props?.className, 'data-sp-placeholder': '', style: { display: 'inline-block', minWidth: '1em', minHeight: '1em' } });
 const revive = (v: any): any =>
-  Array.isArray(v) ? v.map(revive) : v && typeof v === 'object' ? (v.__sp_fn ? noop : v.__sp_comp ? SpPlaceholder : v.__sp_el ? React.createElement(v.__sp_el, { type: 'button' }, v.text) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]))) : v;
+  Array.isArray(v) ? v.map(revive) : v && typeof v === 'object' ? (v.__sp_fn ? noop : v.__sp_date ? new Date(v.__sp_date) : v.__sp_comp ? SpPlaceholder : v.__sp_el ? React.createElement(v.__sp_el, { type: 'button' }, v.text) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]))) : v;
 const ORDER: string[] = (RAW as any).order;
 const FIXTURES: Record<string, { props: any; fetch: string }> = Object.fromEntries(
   ORDER.map((s) => [s, { props: revive((RAW as any).fixtures[s].props), fetch: (RAW as any).fixtures[s].fetch }]),

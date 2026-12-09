@@ -136,7 +136,7 @@ export function Box(p: Props) { return <div /> }
       size: { enum: ['sm', 'md'] },
       note: { type: ['string', 'null'] },
       open: { type: 'boolean' },
-      at: { type: 'string', format: 'date-time' },
+      at: { type: 'string', format: 'date-time', 'x-artifact': 'date' },
       meta: { type: 'object', additionalProperties: { type: 'number' } },
       children: { type: 'string', 'x-artifact': 'richtext' },
       data: { 'x-artifact': 'unknown' },

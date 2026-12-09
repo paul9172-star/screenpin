@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { canonical } from '@screenproof/core';
+import { firstFile, workspaceSourceEntry } from './workspace';
 
 export type Alias = { find: RegExp; replacement: string };
 
@@ -103,27 +104,88 @@ export function tsconfigPaths(root: string): { base: string; paths: Record<strin
   return null;
 }
 
-export function tsconfigAliases(root: string): Alias[] {
+type ScopedAlias = Alias & { find: RegExp; replacement: string; keyPrefix?: string; targetPrefix?: string };
+const pkgAliasCache = new Map<string, ScopedAlias[] | null>();
+
+/** The workspace package (outside `root`) an importer lives in, with its own tsconfig paths. */
+function foreignAliases(importer: string, root: string): ScopedAlias[] | null {
+  let file = importer.split('?')[0]!;
+  try {
+    file = fs.realpathSync(file);
+  } catch {
+    return null;
+  }
+  const realRoot = fs.realpathSync(root);
+  if (file.startsWith(realRoot + path.sep) || file.includes(`${path.sep}node_modules${path.sep}`)) return null;
+  let d = path.dirname(file);
+  while (!fs.existsSync(path.join(d, 'package.json'))) {
+    const up = path.dirname(d);
+    if (up === d) return null;
+    d = up;
+  }
+  if (!pkgAliasCache.has(d)) {
+    const own = fs.existsSync(path.join(d, 'tsconfig.json')) ? (tsconfigAliases(d, false) as ScopedAlias[]) : [];
+    pkgAliasCache.set(d, own.length ? own : null);
+  }
+  return pkgAliasCache.get(d)!;
+}
+
+/**
+ * Monorepos: `@/components/x` inside an internal package means that package's src, not the app's.
+ * Vite applies one alias table to every file, so a root `@/*` alias re-resolves itself for foreign importers.
+ */
+function withPackageScope(a: Alias, root: string): Alias {
+  const s = a as ScopedAlias;
+  if (!s.keyPrefix || s.targetPrefix === undefined) return a;
+  const { keyPrefix, targetPrefix } = s;
+  return {
+    find: s.find,
+    replacement: s.replacement,
+    async customResolver(this: any, updatedId: string, importer: string | undefined, options: any) {
+      const foreign = importer ? foreignAliases(importer, root) : null;
+      if (foreign && updatedId.startsWith(targetPrefix)) {
+        const original = keyPrefix + updatedId.slice(targetPrefix.length);
+        for (const f of foreign)
+          if (f.find.test(original)) {
+            const hit = firstFile(original.replace(f.find, f.replacement));
+            if (hit) return hit;
+          }
+      }
+      const resolved = await this.resolve(updatedId, importer, { skipSelf: true, ...options });
+      return resolved ?? { id: updatedId };
+    },
+  } as Alias;
+}
+
+export function tsconfigAliases(root: string, scoped = true): Alias[] {
   const found = tsconfigPaths(root);
   if (!found) return [];
   {
     const base = found.base;
     const aliases: Alias[] = [];
     for (const [key, targets] of Object.entries<string[]>(found.paths)) {
-      const first = targets[0];
+      // paths that point at type declarations (`"react": ["./node_modules/@types/react"]`) help tsc only
+      const first = targets.find((t) => !/(^|\/)@types\/|\.d\.ts$/.test(t));
       if (!first) continue;
       const target = path.resolve(base, first);
       if (key.endsWith('/*')) {
         aliases.push({
           find: new RegExp(`^${escapeRe(key.slice(0, -1))}(.*)$`),
           replacement: `${target.replace(/\*$/, '')}$1`,
-        });
+          // remembered so a foreign importer's own `@/` can be recovered (withPackageScope)
+          keyPrefix: key.slice(0, -1),
+          targetPrefix: target.replace(/\*$/, ''),
+        } as Alias);
       } else {
-        aliases.push({ find: new RegExp(`^${escapeRe(key)}$`), replacement: target });
+        // `"@acme/ui": ["../ui"]` names a package directory: use its source entry, not the folder
+        const pkgDir = fs.existsSync(path.join(target, 'package.json'));
+        const entry = pkgDir ? workspaceSourceEntry(target, '') : target;
+        if (entry) aliases.push({ find: new RegExp(`^${escapeRe(key)}$`), replacement: entry });
       }
     }
     // like tsc, the most specific pattern wins: `@/public/*` before `@/*`
-    return aliases.sort((a, b) => b.find.source.length - a.find.source.length);
+    aliases.sort((a, b) => b.find.source.length - a.find.source.length);
+    return scoped ? aliases.map((a) => withPackageScope(a, root)) : aliases;
   }
 }
 

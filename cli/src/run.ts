@@ -22,6 +22,7 @@ import {
   type StateCoverage,
   UI_EXTENSIONS,
   UI_STATES,
+  UNNAMED_ROOT,
   applyLiteralHints,
   canonical,
   changedFiles,
@@ -414,9 +415,14 @@ async function runInner(o: RunOptions): Promise<number> {
     if (!parent && !NEEDS_PROVIDER.test(first.message ?? '')) return;
     const input = ruleInputs.get(x.id);
     if (!input) return;
-    if (parent) x.needs_parent = parent;
     const own = input.c.exportName === 'default' ? x.display_name : input.c.exportName;
-    const ref = parent ? (findParent(input.sf, parent) ?? parentByPrefix(input.sf, own)) : null;
+    const ref =
+      parent === UNNAMED_ROOT
+        ? parentByPrefix(input.sf, own)
+        : parent
+          ? (findParent(input.sf, parent) ?? parentByPrefix(input.sf, own))
+          : null;
+    if (parent) x.needs_parent = parent === UNNAMED_ROOT ? (ref?.exportName ?? 'Root') : parent;
     const piece =
       ref && !(ref.from === input.c.file && ref.exportName === input.c.exportName)
         ? [{ from: ref.from, exportName: ref.exportName, open: true }]

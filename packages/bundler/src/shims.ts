@@ -51,6 +51,25 @@ export default function dynamic(loader: any, opts: any = {}) {
 `,
   'next-null.tsx': `export default function Null() { return null; }
 `,
+  // Lingui macros are compiled away by a Babel plugin; at preview time they render their source text
+  'lingui-macro.tsx': `import React from 'react';
+const text = (d: any) => (typeof d === 'string' ? d : d && (d.message ?? d.id)) ?? '';
+const tag = (s: any, ...v: any[]) =>
+  Array.isArray(s) && 'raw' in s ? s.reduce((a: string, x: string, i: number) => a + x + (i < v.length ? String(v[i]) : ''), '') : text(s);
+const pick = (value: number, o: any) => String((value === 0 && o['0'] !== undefined ? o['0'] : value === 1 && o.one !== undefined ? o.one : o.other) ?? '').replace('#', String(value));
+export const t = tag;
+export const msg = (s: any, ...v: any[]) => { const m = tag(s, ...v); return { id: m, message: m }; };
+export const defineMessage = msg;
+export const plural = (value: number, o: any) => pick(value, o);
+export const selectOrdinal = plural;
+export const select = (value: string, o: any) => String(o[value] ?? o.other ?? '');
+export const Trans = ({ children, message, id, render }: any) => <>{children ?? message ?? id}</>;
+export const Plural = ({ value, ...o }: any) => <>{pick(value, o)}</>;
+export const SelectOrdinal = Plural;
+export const Select = ({ value, ...o }: any) => <>{o['_' + value] ?? o[value] ?? o.other}</>;
+const i18n = { _: (d: any, v?: any) => text(d), t: tag, locale: 'ko', locales: ['ko'], date: (d: any) => String(d), number: (n: any) => String(n) };
+export const useLingui = () => ({ t: tag, _: i18n._, i18n });
+`,
 };
 
 export const SHIM_ALIAS: Record<string, string> = {
@@ -62,6 +81,9 @@ export const SHIM_ALIAS: Record<string, string> = {
   'next/dynamic': 'next-dynamic.tsx',
   'next/head': 'next-null.tsx',
   'next/script': 'next-null.tsx',
+  '@lingui/core/macro': 'lingui-macro.tsx',
+  '@lingui/react/macro': 'lingui-macro.tsx',
+  '@lingui/macro': 'lingui-macro.tsx',
 };
 
 const FONT_STUB = '(() => ({ className: "", variable: "", style: { fontFamily: "inherit" } }))';

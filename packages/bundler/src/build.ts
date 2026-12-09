@@ -8,8 +8,10 @@ import { type Plugin, build } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { type BundleErrorCode, classifyBuildError } from './errors';
 import { type HarnessTarget, writeHarness } from './harness';
+import { prismaEnumPlugin } from './prisma';
 import type { ProjectContext } from './project';
 import { SHIM_ALIAS, hoistCssImports, rewriteNextFont, serverActionStub } from './shims';
+import { workspaceSourceEntry } from './workspace';
 
 /** Hard limit. Single-file bundles are mostly JS text and shrink to about a quarter with gzip on the CDN. */
 export const MAX_BUNDLE_BYTES = 15 * 1024 * 1024;
@@ -104,6 +106,65 @@ async function postcssConfig(ctx: ProjectContext): Promise<string | { plugins: a
   return { plugins };
 }
 
+/** `pkg/sub.css` → absolute file, through node_modules and the package's exports (incl. workspace packages). */
+export function resolveCssPackage(spec: string, from: string): string | null {
+  const m = /^(@[^/]+\/[^/]+|[^/@][^/]*)\/(.+)$/.exec(spec);
+  if (!m) return null;
+  let d = from;
+  for (let i = 0; i < 40; i++) {
+    const dir = path.join(d, 'node_modules', m[1]!);
+    if (fs.existsSync(path.join(dir, 'package.json'))) {
+      const direct = path.join(dir, m[2]!);
+      if (fs.existsSync(direct)) return fs.realpathSync(direct);
+      let pkg: any = {};
+      try {
+        pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      } catch {}
+      const e = pkg.exports?.[`./${m[2]}`];
+      const target = typeof e === 'string' ? e : (e?.style ?? e?.default ?? e?.import);
+      if (typeof target === 'string') {
+        // unbuilt workspace package: ./dist/tailwind.css → ./src/tailwind.css
+        for (const t of [target, target.replace(/^\.?\/?(dist|build|lib|out)\//, 'src/')])
+          if (fs.existsSync(path.join(dir, t))) return fs.realpathSync(path.join(dir, t));
+      }
+      return null;
+    }
+    const up = path.dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  return null;
+}
+
+/**
+ * When the build fails inside a dependency, say which import chain pulled it in
+ * (`team-delete-dialog.tsx → @documenso/lib/… → jiti`) so the user knows what to mock or exclude.
+ */
+export function importChainPlugin(root: string): Plugin {
+  return {
+    name: 'screenproof:import-chain',
+    buildEnd(error?: any) {
+      const id: string | undefined = error?.id;
+      if (!id) return;
+      const chain: string[] = [];
+      const seen = new Set<string>();
+      for (let cur: string | undefined = id; cur && !seen.has(cur) && chain.length < 40; ) {
+        seen.add(cur);
+        chain.unshift(cur);
+        cur = this.getModuleInfo(cur)?.importers.find((i) => !seen.has(i));
+      }
+      if (chain.length < 2) return;
+      const short = (f: string) => {
+        const nm = f.lastIndexOf('node_modules/');
+        if (nm >= 0) return f.slice(nm + 13).replace(/^\.pnpm\/[^/]+\/node_modules\//, '');
+        return path.relative(root, f.split('?')[0]!) || f;
+      };
+      const steps = chain.filter((f) => !f.includes('.screenproof-work') && !f.includes('?commonjs')).map(short);
+      error.screenproofChain = (steps.length > 6 ? [...steps.slice(0, 2), '…', ...steps.slice(-3)] : steps).join(' → ');
+    },
+  };
+}
+
 function cssImportPlugin(): Plugin {
   return {
     name: 'screenproof:css-imports',
@@ -111,9 +172,56 @@ function cssImportPlugin(): Plugin {
     transform(code, id) {
       if (!/\.css(\?|$)/.test(id) || id.includes('/node_modules/')) return null;
       // webpack-style `@import '~pkg/x.css'` means a package import; Vite wants the bare name
-      const untilded = code.replace(/(@import\s+(?:url\(\s*)?["'])~(?=[^/])/g, '$1');
+      let untilded = code.replace(/(@import\s+(?:url\(\s*)?["'])~(?=[^/])/g, '$1');
+      // `@import "shadcn/tailwind.css"` from a workspace package: Tailwind's resolver cannot see its exports
+      untilded = untilded.replace(/(@import\s+["'])((?:@[\w.-]+\/)?[\w.-]+\/[^"']+\.css)(["'])/g, (all, a, spec, b) => {
+        if (spec === 'tailwindcss' || spec.startsWith('tailwindcss/')) return all;
+        const resolved = resolveCssPackage(spec, path.dirname(id.split('?')[0]!));
+        return resolved ? `${a}${resolved}${b}` : all;
+      });
       const out = hoistCssImports(untilded) ?? (untilded !== code ? untilded : null);
       return out ? { code: out, map: null } : null;
+    },
+  };
+}
+
+/**
+ * Monorepos: an internal package (`@acme/utils`, symlinked from packages/utils) usually points at dist/,
+ * which does not exist until someone builds it. Resolve such imports to the package's source instead.
+ * Published packages (under node_modules) are left to Vite.
+ */
+function workspaceSourcePlugin(): Plugin {
+  const findPackageDir = (name: string, from: string): string | null => {
+    let d = from;
+    for (let i = 0; i < 40; i++) {
+      const p = path.join(d, 'node_modules', name);
+      if (fs.existsSync(path.join(p, 'package.json'))) return p;
+      const up = path.dirname(d);
+      if (up === d) break;
+      d = up;
+    }
+    return null;
+  };
+  return {
+    name: 'screenproof:workspace-source',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!importer || /^[./\0]/.test(source) || /^[a-z][a-z0-9+.-]*:/i.test(source)) return null;
+      const m = /^(@[^/]+\/[^/]+|[^/@][^/]*)(?:\/(.+))?$/.exec(source);
+      if (!m) return null;
+      const dir = findPackageDir(m[1]!, path.dirname(importer.split('?')[0]!));
+      if (!dir) return null;
+      let real: string;
+      try {
+        real = fs.realpathSync(dir);
+      } catch {
+        return null;
+      }
+      if (real.split(path.sep).includes('node_modules')) return null;
+      const viaVite = await this.resolve(source, importer, { ...options, skipSelf: true }).catch(() => null);
+      const viaFile = viaVite && !viaVite.external ? viaVite.id.split('?')[0]! : null;
+      if (viaFile && fs.existsSync(viaFile) && fs.statSync(viaFile).isFile()) return viaVite;
+      return workspaceSourceEntry(real, m[2] ?? '');
     },
   };
 }
@@ -247,6 +355,9 @@ export async function bundleComponent(
             plugins: [
               nextFontPlugin(),
               serverActionPlugin(),
+              workspaceSourcePlugin(),
+              prismaEnumPlugin(ctx.root),
+              importChainPlugin(ctx.root),
               cssImportPlugin(),
               ...(ctx.baseUrl ? [baseUrlPlugin(ctx.baseUrl)] : []),
               react(),
@@ -306,10 +417,11 @@ export async function bundleComponent(
     return { ok: true, htmlPath, bytes, ms: Date.now() - t0, warnings };
   } catch (e: any) {
     const message = String(e?.message ?? e);
+    const first = message.split('\n').find((l) => l.trim()) ?? message;
     return {
       ok: false,
       code: classifyBuildError(message),
-      message: message.split('\n').find((l) => l.trim()) ?? message,
+      message: e?.screenproofChain ? `${first} (경로: ${e.screenproofChain})` : first,
       ms: Date.now() - t0,
     };
   } finally {
