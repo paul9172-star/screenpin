@@ -21,8 +21,8 @@ crons = ["17 18 * * *"]   # 03:17 KST
 
 [vars]
 LINK_TTL_DAYS = "30"
-# only these repos may upload (pilot); empty = any repo holding the upload token
-ALLOWED_REPOS = "paul9172-star/pm-job-dashboard,paul9172-star/screenproof"
+# ALLOWED_REPOS (which repos may upload) is a secret, so private repo names stay out of this file:
+#   npx wrangler secret put ALLOWED_REPOS   → owner/repo,owner/other   (unset = any repo holding the upload token)
 # PUBLIC_ORIGIN = "https://screenproof-viewer.<account>.workers.dev"
 
-# Secrets (wrangler secret put …): SIGNING_KEY, UPLOAD_TOKEN, GITHUB_TOKEN (optional)
+# Secrets (wrangler secret put …): SIGNING_KEY, UPLOAD_TOKEN, ALLOWED_REPOS, GITHUB_TOKEN (optional)

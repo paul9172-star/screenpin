@@ -26,7 +26,7 @@ npx playwright install chromium     # 최초 1회 (이미 설치된 Chrome을 �
 (cd ~/code/monun && pnpm install)
 
 node spike.mjs ~/code/monun
-node spike.mjs ~/code/pm-job-dashboard --max 30 --pick spread
+node spike.mjs ~/code/my-app --max 30 --pick spread
 ```
 
 이미 설치된 Chrome을 쓰려면 경로를 지정합니다.
