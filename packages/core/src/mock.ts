@@ -62,6 +62,10 @@ type Hint = { value: string | number; long?: string | number };
 const nth = (list: string[], i: number) => list[i % list.length]!;
 
 /** Domain-shaped values by prop name, so mocks read like a Korean product instead of "string". */
+// an object with a price is a product: its name is a product name, not a person
+const PRODUCT_SIBLING = /^(price|amount|qty|quantity|stock|sku|unitPrice|salePrice)$/i;
+let productContext = false;
+
 function hintFor(key: string, type: 'string' | 'number', schema: JsonSchema, i = 0): Hint | null {
   const k = key.toLowerCase();
   if (type === 'string') {
@@ -99,6 +103,11 @@ function hintFor(key: string, type: 'string' | 'number', schema: JsonSchema, i =
         value: nth(['모눈랩스', '하늘커머스', '바다물산'], i),
         long: '모눈랩스 프로덕트 디자인 연구소 (서울 성수동 본사)',
       };
+    if (productContext && /^(name|productName|itemName)$/i.test(key))
+      return {
+        value: nth(['무선 이어폰', '텀블러 500ml', '캔버스 토트백'], i),
+        long: '노이즈 캔슬링 무선 이어폰 프로 (화이트, 충전 케이스 포함, 1년 무상 보증)',
+      };
     if (/(name|nickname|author|owner|user)/.test(k))
       return {
         value: nth(['김민수', '이서연', '박준호'], i),
@@ -123,8 +132,10 @@ function hintFor(key: string, type: 'string' | 'number', schema: JsonSchema, i =
     return null;
   }
   if (/(price|amount|total|cost|salary|fee|balance|won|krw)/.test(k)) return { value: 12900, long: 987654321 };
-  if (/(rating|score|stars)/.test(k)) return { value: 4.5 };
-  if (/(percent|rate|ratio|progress)/.test(k)) return { value: 0.1 };
+  // bounded quantities: "long" means the edge of the range, not 9 digits
+  if (/(rating|score|stars)/.test(k)) return { value: 4.5, long: 5 };
+  if (/(percent|progress)/.test(k)) return { value: 40, long: 100 };
+  if (/(rate|ratio)/.test(k)) return { value: 0.1, long: 0.99 };
   if (/year/.test(k)) return { value: 2026 };
   if (COUNT_KEY.test(k)) return { value: 3, long: 99999 };
   return null;
@@ -208,9 +219,15 @@ export function mockValue(schema: JsonSchema, state: UiState, key = '', depth = 
       if (state === 'error' && ERROR_TEXT_KEY.test(key)) return { message: ERROR_MESSAGE };
       if (schema.properties) {
         const out: Record<string, unknown> = {};
-        for (const [k, s] of Object.entries(schema.properties)) {
-          const v = mockValue(s, state, k, depth + 1, index);
-          if (v !== undefined) out[k] = v;
+        const outer = productContext;
+        productContext = Object.keys(schema.properties).some((k) => PRODUCT_SIBLING.test(k));
+        try {
+          for (const [k, s] of Object.entries(schema.properties)) {
+            const v = mockValue(s, state, k, depth + 1, index);
+            if (v !== undefined) out[k] = v;
+          }
+        } finally {
+          productContext = outer;
         }
         return out;
       }

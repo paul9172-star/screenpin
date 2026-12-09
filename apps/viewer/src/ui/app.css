@@ -241,7 +241,7 @@ textarea {
 .badge.crit {
   color: var(--crit);
 }
-.badge.pin {
+.badge.pin-count {
   background: var(--pin-soft);
   color: var(--pin);
 }
