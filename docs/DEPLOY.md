@@ -31,8 +31,6 @@ npx wrangler d1 create screenproof
 두 번째 명령이 출력하는 `database_id` 값을 복사해서 `wrangler.toml`의 `REPLACE_WITH_D1_DATABASE_ID` 자리에 붙여 넣습니다.
 (이 값은 비밀이 아니라 커밋해도 됩니다. 커밋하지 않으면 나중에 `git pull` 때 충돌이 날 수 있어요.)
 
-같은 파일에서 **`ALLOWED_REPOS`**(업로드를 허용할 레포)를 확인하세요. 파일럿용으로 `paul9172-star/pm-job-dashboard,paul9172-star/screenproof`가 들어 있습니다.
-
 그다음 테이블을 만듭니다. `migrations/` 안의 파일(0001, 0002)이 순서대로 모두 적용됩니다.
 
 ```bash
@@ -48,6 +46,13 @@ npx wrangler secret put UPLOAD_TOKEN < upload-token.txt
 ```
 
 `upload-token.txt`의 값은 5단계에서 GitHub에도 넣어야 합니다. 넣은 뒤에는 파일을 지우세요.
+
+업로드를 허용할 레포를 정합니다. 쉼표로 여러 개를 적을 수 있습니다. 비공개 레포 이름이 코드에 남지 않도록 파일이 아니라 비밀 값으로 넣습니다.
+
+```bash
+npx wrangler secret put ALLOWED_REPOS
+# 입력 예: 내계정/내레포,내계정/screenproof
+```
 
 핀 코멘트·승인 의사를 PR 댓글로도 남기려면 (선택) 댓글을 쓸 GitHub 토큰을 넣습니다.
 fine-grained 토큰을 만들고 **Repository access는 댓글을 달 레포만**, 권한은 **Pull requests: Read and write** 하나만 줍니다.
@@ -82,7 +87,7 @@ npx wrangler deploy
 
 [`docs/workflows/screenproof.yml`](workflows/screenproof.yml)을 대상 레포의 `.github/workflows/screenproof.yml`로 복사해 **기본 브랜치(main)에 먼저** 올립니다.
 PR 브랜치는 main에서 새로 따야 워크플로가 들어 있습니다. ✏️ 표시가 있는 세 곳(화면 폴더, Node 버전, 설치 명령)은 레포에 맞게 고칩니다.
-pm-job-dashboard는 그대로 쓰면 됩니다 (npm, Node 22, `app/`·`src/`·`design-system/`).
+기본값은 npm, Node 22, `app/`·`src/`·`design-system/` 폴더 기준입니다.
 
 `screenproof.config.ts`는 선택입니다. 앱 전용 Provider(로그인 세션, 데이터 클라이언트 등)가 없으면 화면을 못 그리는 컴포넌트가 있을 때만 추가하세요.
 
@@ -94,7 +99,7 @@ Screenproof 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 �
 
 안 될 때:
 - 링크 대신 "아티팩트 다운로드"만 보이면: `SCREENPROOF_VIEWER_URL`(Variable)과 `SCREENPROOF_UPLOAD_TOKEN`(Secret)이 둘 다 있는지, 종류가 바뀌지 않았는지 확인하세요.
-- Actions 로그에 `허용되지 않은 레포입니다`: `wrangler.toml`의 `ALLOWED_REPOS`에 레포를 넣고 다시 `npx wrangler deploy`.
+- Actions 로그에 `허용되지 않은 레포입니다`: `npx wrangler secret put ALLOWED_REPOS`로 그 레포를 목록에 넣으세요 (다시 배포할 필요 없음).
 - `Checkout Screenproof` 단계 실패: `SCREENPROOF_REPO_TOKEN`의 레포 범위와 Contents 읽기 권한을 확인하세요.
 
 ## 운영
