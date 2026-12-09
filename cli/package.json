@@ -1,12 +1,12 @@
 {
-  "name": "@screenproof/cli",
+  "name": "screenpin",
   "version": "0.1.0",
   "description": "PR에서 바뀐 화면 컴포넌트만 상태 5가지로 렌더하고, PR에 리뷰 코멘트와 뷰어 링크를 남기는 CLI",
   "keywords": ["pull-request", "code-review", "ui-review", "react", "nextjs", "vite", "github-actions", "screenshot"],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/paul9172-star/screenproof.git",
+    "url": "git+https://github.com/paul9172-star/screenpin.git",
     "directory": "cli"
   },
   "type": "module",
@@ -14,7 +14,7 @@
     "node": ">=20"
   },
   "bin": {
-    "screenproof": "./bin/screenproof.mjs"
+    "screenpin": "./bin/screenpin.mjs"
   },
   "files": ["bin", "dist", "README.md"],
   "scripts": {
@@ -31,9 +31,9 @@
     "vite-plugin-singlefile": "2.0.3"
   },
   "devDependencies": {
-    "@screenproof/bundler": "workspace:*",
-    "@screenproof/core": "workspace:*",
-    "@screenproof/github": "workspace:*",
+    "@screenpin/bundler": "workspace:*",
+    "@screenpin/core": "workspace:*",
+    "@screenpin/github": "workspace:*",
     "esbuild": "0.21.5",
     "tsx": "4.19.2"
   },

@@ -1,5 +1,5 @@
 {
-  "name": "screenproof",
+  "name": "screenpin",
   "private": true,
   "description": "PR이 열리면 바뀐 화면 컴포넌트만 상태별로 렌더해 리뷰 링크를 다는 봇",
   "license": "MIT",

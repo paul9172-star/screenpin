@@ -1,5 +1,5 @@
-# Dogfooding: run Screenproof on PRs that touch the demo app (W1 DoD).
-name: Screenproof (demo)
+# Dogfooding: run Screenpin on PRs that touch the demo app (W1 DoD).
+name: Screenpin (demo)
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ on:
       - "action.yml"
 
 concurrency:
-  group: screenproof-${{ github.event.pull_request.number }}
+  group: screenpin-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -32,10 +32,10 @@ jobs:
         with:
           node-version: 20
           cache: pnpm
-      # the action from this checkout (same as `uses: paul9172-star/screenproof@main` in other repos)
+      # the action from this checkout (same as `uses: paul9172-star/screenpin@main` in other repos)
       - uses: ./
         with:
           root: examples/demo-next
           # hosted viewer (docs/DEPLOY.md): uploads only when both are set, otherwise links the artifact zip
-          viewer-url: ${{ vars.SCREENPROOF_VIEWER_URL }}
-          upload-token: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
+          viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
+          upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}

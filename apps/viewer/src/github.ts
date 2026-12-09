@@ -31,7 +31,7 @@ const quote = (s: string) =>
 
 export function pinCommentBody(pin: PinForComment, sha: string, link: string): string {
   return [
-    `📍 **${esc(pin.author)}** (${pin.authorKind === 'guest' ? 'guest' : 'member'}, via Screenproof) · \`${esc(pin.component)}\` · ${STATE_KO[pin.state] ?? pin.state} · ${pin.viewport}px`,
+    `📍 **${esc(pin.author)}** (${pin.authorKind === 'guest' ? 'guest' : 'member'}, via Screenpin) · \`${esc(pin.component)}\` · ${STATE_KO[pin.state] ?? pin.state} · ${pin.viewport}px`,
     '',
     quote(pin.body),
     '',
@@ -48,7 +48,7 @@ export function verdictCommentBody(
       ? `✅ **${esc(v.author)}** 님이 화면 검수 결과 **승인 의사**를 남겼어요`
       : `✏️ **${esc(v.author)}** 님이 화면 **수정을 요청**했어요`;
   return [
-    `${head} (${v.authorKind === 'guest' ? 'guest' : 'member'}, via Screenproof)`,
+    `${head} (${v.authorKind === 'guest' ? 'guest' : 'member'}, via Screenpin)`,
     '',
     ...(v.note?.trim() ? [quote(v.note), ''] : []),
     `<sub>핀 코멘트 ${v.pins}건 · [뷰어에서 보기](${link}) · 봇이 대신 남긴 의견이라 GitHub 승인(Approve)으로 집계되지 않아요</sub>`,
@@ -69,7 +69,7 @@ export async function postPrComment(
       authorization: `Bearer ${token}`,
       accept: 'application/vnd.github+json',
       'content-type': 'application/json',
-      'user-agent': 'screenproof-viewer',
+      'user-agent': 'screenpin-viewer',
       'x-github-api-version': '2022-11-28',
     },
     body: JSON.stringify({ body }),

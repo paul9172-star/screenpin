@@ -7,7 +7,7 @@ import { configDraft, detectNode, detectPm, init, workflowYaml } from '../src/in
 
 describe('workflowYaml', () => {
   it('matches the documented template for a plain npm app', () => {
-    const doc = fs.readFileSync(path.join(__dirname, '../../docs/workflows/screenproof.yml'), 'utf8');
+    const doc = fs.readFileSync(path.join(__dirname, '../../docs/workflows/screenpin.yml'), 'utf8');
     expect(workflowYaml({ root: '.', paths: ['app', 'src', 'design-system'], node: '22', pm: 'npm' })).toBe(doc);
   });
   it('passes the app folder and installs with the repo package manager', () => {
@@ -16,7 +16,7 @@ describe('workflowYaml', () => {
     expect(y).toContain('pnpm/action-setup@v4');
     expect(y).toContain('pnpm install --frozen-lockfile --ignore-scripts');
     expect(y).toContain('- "packages/**"');
-    expect(y).toContain('- "apps/web/screenproof.config.*"');
+    expect(y).toContain('- "apps/web/screenpin.config.*"');
   });
 });
 
@@ -49,9 +49,9 @@ describe('init', () => {
     console.log = () => {};
     try {
       expect(await init({ root: top })).toBe(0);
-      const wf = path.join(top, '.github/workflows/screenproof.yml');
+      const wf = path.join(top, '.github/workflows/screenpin.yml');
       expect(fs.readFileSync(wf, 'utf8')).toContain('- "src/**"');
-      expect(fs.existsSync(path.join(top, 'screenproof.config.ts'))).toBe(true);
+      expect(fs.existsSync(path.join(top, 'screenpin.config.ts'))).toBe(true);
       fs.writeFileSync(wf, 'mine');
       await init({ root: top });
       expect(fs.readFileSync(wf, 'utf8')).toBe('mine');

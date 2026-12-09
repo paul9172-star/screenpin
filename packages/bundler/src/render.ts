@@ -49,7 +49,7 @@ export async function ensureBrowser(rb: RenderBrowser): Promise<void> {
 }
 
 /**
- * Open a headless Chrome without downloading one: SCREENPROOF_CHROME (a path), then the installed
+ * Open a headless Chrome without downloading one: SCREENPIN_CHROME (a path), then the installed
  * Chrome or Edge, then a Playwright-managed Chromium if one is already on disk.
  * GitHub's ubuntu-latest runners and most developer Macs already have Chrome.
  */
@@ -61,10 +61,11 @@ export async function openBrowser(): Promise<RenderBrowser | { error: string }> 
     return { error: 'playwright-core를 불러오지 못했습니다' };
   }
   const attempts: { label: string; opts: Parameters<typeof chromium.launch>[0] }[] = [];
-  if (process.env.SCREENPROOF_CHROME)
+  const chrome = process.env.SCREENPIN_CHROME || process.env.SCREENPROOF_CHROME;
+  if (chrome)
     attempts.push({
-      label: path.basename(process.env.SCREENPROOF_CHROME),
-      opts: { executablePath: process.env.SCREENPROOF_CHROME },
+      label: path.basename(chrome),
+      opts: { executablePath: chrome },
     });
   attempts.push(
     { label: 'Chrome', opts: { channel: 'chrome' } },
@@ -82,7 +83,7 @@ export async function openBrowser(): Promise<RenderBrowser | { error: string }> 
     }
   }
   return {
-    error: `헤드리스 브라우저를 찾지 못했습니다 (Chrome을 설치하거나 SCREENPROOF_CHROME에 경로를 지정하세요) — ${errors.join(' / ')}`,
+    error: `헤드리스 브라우저를 찾지 못했습니다 (Chrome을 설치하거나 SCREENPIN_CHROME에 경로를 지정하세요) — ${errors.join(' / ')}`,
   };
 }
 
@@ -178,7 +179,7 @@ export async function renderStates(
             const roots: Element[] = [];
             if (root) roots.push(root);
             for (const el of Array.from(document.body.children))
-              if (el.id !== 'root' && el.tagName !== 'SCRIPT' && !el.hasAttribute('data-screenproof-toolbar'))
+              if (el.id !== 'root' && el.tagName !== 'SCRIPT' && !el.hasAttribute('data-screenpin-toolbar'))
                 roots.push(el);
             for (const r of roots) {
               if ((r.textContent ?? '').trim().length) return 1;

@@ -23,7 +23,7 @@ export function commentsApi(o: ClientOptions): CommentsApi {
     accept: 'application/vnd.github+json',
     'x-github-api-version': '2022-11-28',
     'content-type': 'application/json',
-    'user-agent': 'screenproof-cli',
+    'user-agent': 'screenpin-cli',
   };
   async function call(url: string, init: RequestInit = {}) {
     const res = await f(url, { ...init, headers });

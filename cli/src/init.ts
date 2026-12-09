@@ -1,16 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { layoutProviders, loadProject } from '@screenproof/bundler';
+import { layoutProviders, loadProject } from '@screenpin/bundler';
 
 /**
- * `screenproof init`: the two files a new repository needs, tailored to it.
- *   .github/workflows/screenproof.yml  package manager, Node version, screen folders, monorepo root
- *   screenproof.config.ts              a commented draft showing what auto-detection found
+ * `screenpin init`: the two files a new repository needs, tailored to it.
+ *   .github/workflows/screenpin.yml  package manager, Node version, screen folders, monorepo root
+ *   screenpin.config.ts              a commented draft showing what auto-detection found
  * Existing files are left alone unless --force.
  */
 
-export const ACTION_REF = 'paul9172-star/screenproof@main';
+export const ACTION_REF = 'paul9172-star/screenpin@main';
 const UI_DIRS = ['app', 'src', 'pages', 'components', 'ui', 'design-system', 'features', 'views', 'screens', 'lib'];
 
 export type WorkflowInput = {
@@ -49,22 +49,22 @@ export function workflowYaml(w: WorkflowInput): string {
           node-version: ${w.node}
           cache: ${w.pm}
 `;
-  return `# Screenproof: 화면 파일을 바꾼 PR마다 바뀐 컴포넌트를 상태 5가지로 그려 PR에 코멘트와 뷰어 링크를 남깁니다.
+  return `# Screenpin: 화면 파일을 바꾼 PR마다 바뀐 컴포넌트를 상태 5가지로 그려 PR에 코멘트와 뷰어 링크를 남깁니다.
 # 필요한 값 (Settings → Secrets and variables → Actions):
-#   Secret   SCREENPROOF_UPLOAD_TOKEN   호스팅 뷰어 업로드 토큰
-#   Variable SCREENPROOF_VIEWER_URL     호스팅 뷰어 주소 (끝 / 없이)
+#   Secret   SCREENPIN_UPLOAD_TOKEN   호스팅 뷰어 업로드 토큰
+#   Variable SCREENPIN_VIEWER_URL     호스팅 뷰어 주소 (끝 / 없이)
 # 둘 다 없으면 뷰어 링크 대신 아티팩트 zip 링크를 답니다.
-name: Screenproof
+name: Screenpin
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     # 이 폴더를 건드리지 않은 PR은 건너뜁니다 (Actions 시간 절약)
     paths:
-${[...w.paths.map((p) => `${p}/**`), `${w.root === '.' ? '' : `${w.root}/`}screenproof.config.*`].map((p) => `      - "${p}"`).join('\n')}
+${[...w.paths.map((p) => `${p}/**`), `${w.root === '.' ? '' : `${w.root}/`}screenpin.config.*`].map((p) => `      - "${p}"`).join('\n')}
 
 concurrency:
-  group: screenproof-\${{ github.event.pull_request.number }}
+  group: screenpin-\${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -72,7 +72,7 @@ permissions:
   pull-requests: write # PR 코멘트
 
 jobs:
-  screenproof:
+  screenpin:
     # Draft PR은 건너뜁니다. "Ready for review"를 누르면 돌아요
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -85,8 +85,8 @@ ${setup}      - name: Install dependencies (no lifecycle scripts)
         run: ${INSTALL[w.pm]}
       - uses: ${ACTION_REF}
         with:
-${w.root === '.' ? '' : `          root: ${w.root}\n`}          viewer-url: \${{ vars.SCREENPROOF_VIEWER_URL }}
-          upload-token: \${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
+${w.root === '.' ? '' : `          root: ${w.root}\n`}          viewer-url: \${{ vars.SCREENPIN_VIEWER_URL }}
+          upload-token: \${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
 `;
 }
 
@@ -131,7 +131,7 @@ const posix = (p: string) => p.split(path.sep).join('/');
 
 export function configDraft(found: { css: string | null; providers: string[]; framework: string }): string {
   const lines = [
-    '// Screenproof 설정 초안 (screenproof init이 만들었어요).',
+    '// Screenpin 설정 초안 (screenpin init이 만들었어요).',
     '// 모든 항목은 선택이에요. 자동 감지로 잘 그려지면 이 파일은 비워 두거나 지워도 됩니다.',
     `// 감지한 프레임워크: ${found.framework}`,
     'export default {',
@@ -143,13 +143,13 @@ export function configDraft(found: { css: string | null; providers: string[]; fr
       ? `  // 레이아웃에서 찾은 Provider (props 없이 쓰이는 것은 자동으로 감쌉니다): ${found.providers.join(', ')}`
       : '  // 레이아웃에서 찾은 Provider: 없음',
     '  // 예: export default ({ children, state }) => <SessionProvider session={null}>{children}</SessionProvider>',
-    "  // decorator: './screenproof/decorator.tsx',",
+    "  // decorator: './screenpin/decorator.tsx',",
     '',
     '  // 환경 변수. 기본은 안전한 가짜 값이 들어갑니다',
     "  // env: { NEXT_PUBLIC_API_URL: 'https://example.com' },",
     '',
     '  // 모듈 바꿔치기: 데이터를 불러오는 모듈을 가짜로 (import 경로 그대로)',
-    "  // mocks: { '@/lib/api': './screenproof/mocks/api.ts' },",
+    "  // mocks: { '@/lib/api': './screenpin/mocks/api.ts' },",
     '',
     '  // 검사하지 않을 파일',
     "  // exclude: ['src/legacy/**'],",
@@ -186,12 +186,12 @@ export async function init(opts: { root?: string; force?: boolean; dryRun?: bool
   const files: { file: string; body: string; label: string }[] = [];
   if (opts.workflow !== false)
     files.push({
-      file: path.join(top, '.github/workflows/screenproof.yml'),
+      file: path.join(top, '.github/workflows/screenpin.yml'),
       label: 'GitHub Actions 워크플로',
       body: workflowYaml({ root: relRoot, paths, node: detectNode(appRoot, top), pm: detectPm(appRoot, top) }),
     });
   files.push({
-    file: path.join(appRoot, 'screenproof.config.ts'),
+    file: path.join(appRoot, 'screenpin.config.ts'),
     label: '설정 초안',
     body: configDraft({
       css: ctx.globalCss ? posix(path.relative(appRoot, ctx.globalCss)) : null,
@@ -208,8 +208,12 @@ export async function init(opts: { root?: string; force?: boolean; dryRun?: bool
       continue;
     }
     // an existing config may be named .js/.json; any of them counts
-    const existing = /screenproof\.config\.ts$/.test(f.file)
-      ? ['ts', 'mts', 'js', 'mjs', 'json'].map((e) => f.file.replace(/ts$/, e)).find((x) => fs.existsSync(x))
+    const existing = /screenpin\.config\.ts$/.test(f.file)
+      ? ['screenpin', 'screenproof']
+          .flatMap((n) =>
+            ['ts', 'mts', 'js', 'mjs', 'json'].map((e) => path.join(path.dirname(f.file), `${n}.config.${e}`)),
+          )
+          .find((x) => fs.existsSync(x))
       : fs.existsSync(f.file)
         ? f.file
         : undefined;
@@ -224,10 +228,10 @@ export async function init(opts: { root?: string; force?: boolean; dryRun?: bool
   console.log(`
 다음 단계
   1. 저장소 Settings → Secrets and variables → Actions에 뷰어 값을 넣으세요 (gh CLI 예시):
-       gh secret set SCREENPROOF_UPLOAD_TOKEN
-       gh variable set SCREENPROOF_VIEWER_URL --body "https://<뷰어 주소>"
+       gh secret set SCREENPIN_UPLOAD_TOKEN
+       gh variable set SCREENPIN_VIEWER_URL --body "https://<뷰어 주소>"
   2. 두 파일을 기본 브랜치(main)에 커밋하세요. PR 브랜치는 그 뒤에 만든 것부터 워크플로가 돌아요.
   3. 화면 파일을 바꾼 PR(Draft 아님)을 열면 코멘트가 달립니다. 먼저 로컬에서 보려면:
-       npx @screenproof/cli doctor${relRoot === '.' ? '' : ` --root ${relRoot}`}`);
+       npx screenpin doctor${relRoot === '.' ? '' : ` --root ${relRoot}`}`);
   return 0;
 }

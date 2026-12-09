@@ -3,7 +3,9 @@
 PR 코멘트에 "뷰어에서 검수하기" 링크가 달리게 하는 설정입니다. 한 번만 하면 되고, 10~15분 걸립니다.
 코드는 `apps/viewer`에 모두 준비돼 있어서, 여기서는 **계정을 만들고 키를 넣는 일**만 합니다.
 
-> 배포하지 않아도 Screenproof는 지금처럼 동작합니다. 그 경우 코멘트에는 아티팩트 zip 링크가 달립니다.
+> 배포하지 않아도 Screenpin는 지금처럼 동작합니다. 그 경우 코멘트에는 아티팩트 zip 링크가 달립니다.
+
+> Cloudflare에 만드는 Worker·R2·D1 이름은 이전 이름(`screenproof-…`)을 그대로 씁니다. 이미 배포된 뷰어 주소를 바꾸지 않기 위해서입니다.
 
 ## 준비물
 
@@ -15,7 +17,7 @@ PR 코멘트에 "뷰어에서 검수하기" 링크가 달리게 하는 설정입
 ## 1. Cloudflare 로그인
 
 ```bash
-cd screenproof/apps/viewer
+cd screenpin/apps/viewer
 npx wrangler login
 ```
 
@@ -61,7 +63,7 @@ npx wrangler secret put UPLOAD_TOKEN < upload-token.txt
 업로드를 허용할 레포를 정합니다. 쉼표로 여러 개를 적을 수 있습니다. 비공개 레포 이름이 코드에 남지 않도록 파일이 아니라 비밀 값으로 넣습니다.
 
 ```bash
-printf '내계정/내레포,내계정/screenproof' | npx wrangler secret put ALLOWED_REPOS
+printf '내계정/내레포,내계정/screenpin' | npx wrangler secret put ALLOWED_REPOS
 ```
 
 핀 코멘트·승인 의사를 PR 댓글로도 남기려면 (선택) 아래 "PR 댓글 연동" 중 하나를 설정합니다.
@@ -76,42 +78,42 @@ printf '내계정/내레포,내계정/screenproof' | npx wrangler secret put ALL
 
 | 종류 | 이름 | 값 |
 |---|---|---|
-| Secret | `SCREENPROOF_UPLOAD_TOKEN` | `upload-token.txt`의 값 |
-| Variable (Variables 탭) | `SCREENPROOF_VIEWER_URL` | 3단계의 주소 (끝 `/` 없이) |
+| Secret | `SCREENPIN_UPLOAD_TOKEN` | `upload-token.txt`의 값 |
+| Variable (Variables 탭) | `SCREENPIN_VIEWER_URL` | 3단계의 주소 (끝 `/` 없이) |
 
-### 5-2. 워크플로와 설정 초안: `screenproof init`
+### 5-2. 워크플로와 설정 초안: `screenpin init`
 
 대상 레포 폴더에서 실행하면 그 레포에 맞춘 파일 두 개를 만들어 줍니다 (패키지 매니저, Node 버전, 화면 폴더, 모노레포 앱 폴더를 자동으로 맞춥니다).
 
 ```bash
-npx @screenproof/cli init                 # 레포 루트가 앱이면
-npx @screenproof/cli init --root apps/web # 모노레포면 앱 폴더
-npx @screenproof/cli init --dry-run       # 쓰지 않고 내용만 보기
+npx screenpin init                 # 레포 루트가 앱이면
+npx screenpin init --root apps/web # 모노레포면 앱 폴더
+npx screenpin init --dry-run       # 쓰지 않고 내용만 보기
 ```
 
-- `.github/workflows/screenproof.yml`: PR마다 Screenproof Action(`paul9172-star/screenproof@main`)을 돌립니다
-- `screenproof.config.ts`: 자동 감지 결과를 주석으로 적은 설정 초안 (모두 선택 항목, 필요 없으면 지워도 됨)
+- `.github/workflows/screenpin.yml`: PR마다 Screenpin Action(`paul9172-star/screenpin@main`)을 돌립니다
+- `screenpin.config.ts`: 자동 감지 결과를 주석으로 적은 설정 초안 (모두 선택 항목, 필요 없으면 지워도 됨)
 
-npm 패키지를 아직 올리지 않았다면 [`docs/workflows/screenproof.yml`](workflows/screenproof.yml)을 복사해도 같습니다 (npm, Node 22, `app/`·`src/`·`design-system/` 기준).
+npm 패키지를 아직 올리지 않았다면 [`docs/workflows/screenpin.yml`](workflows/screenpin.yml)을 복사해도 같습니다 (npm, Node 22, `app/`·`src/`·`design-system/` 기준).
 두 파일은 **기본 브랜치(main)에 먼저** 올리세요. PR 브랜치는 그 뒤에 main에서 딴 것부터 워크플로가 들어 있습니다.
 
-### 5-3. screenproof 레포가 비공개인 동안 (한 번만)
+### 5-3. screenpin 레포가 비공개인 동안 (한 번만)
 
 다른 레포의 워크플로가 비공개 레포의 Action을 쓰려면 허락이 필요합니다.
-**screenproof 레포 → Settings → Actions → General → Access**에서
+**screenpin 레포 → Settings → Actions → General → Access**에서
 **"Accessible from repositories owned by the user 'paul9172-star'"**를 고르고 Save.
-이렇게 하면 예전 방식의 `SCREENPROOF_REPO_TOKEN`은 필요 없습니다 (이미 넣었다면 지워도 됩니다).
+이렇게 하면 예전 방식의 `SCREENPIN_REPO_TOKEN`은 필요 없습니다 (이미 넣었다면 지워도 됩니다).
 
 ## 6. 확인
 
 **Draft가 아닌 일반 PR**로 화면 파일을 하나 고쳐 올립니다 (Draft는 건너뜁니다. Draft로 열었다면 "Ready for review"를 누르세요).
-Screenproof 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 성공입니다. 링크를 열어 상태를 바꿔 보고, 📍 코멘트로 핀을 하나 찍어 보세요.
+Screenpin 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 성공입니다. 링크를 열어 상태를 바꿔 보고, 📍 코멘트로 핀을 하나 찍어 보세요.
 "PR 댓글 연동"을 설정했다면 PR에 댓글이 달립니다.
 
 안 될 때:
-- 링크 대신 "아티팩트 다운로드"만 보이면: `SCREENPROOF_VIEWER_URL`(Variable)과 `SCREENPROOF_UPLOAD_TOKEN`(Secret)이 둘 다 있는지, 종류가 바뀌지 않았는지 확인하세요.
+- 링크 대신 "아티팩트 다운로드"만 보이면: `SCREENPIN_VIEWER_URL`(Variable)과 `SCREENPIN_UPLOAD_TOKEN`(Secret)이 둘 다 있는지, 종류가 바뀌지 않았는지 확인하세요.
 - Actions 로그에 `허용되지 않은 레포입니다`: `npx wrangler secret put ALLOWED_REPOS`로 그 레포를 목록에 넣으세요 (다시 배포할 필요 없음).
-- `Unable to resolve action paul9172-star/screenproof` 오류: 5-3의 Access 설정을 확인하세요.
+- `Unable to resolve action paul9172-star/screenpin` 오류: 5-3의 Access 설정을 확인하세요.
 
 ## PR 댓글 연동 (선택)
 
@@ -120,7 +122,7 @@ Screenproof 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 �
 ### A. GitHub App (권장: 댓글이 `앱이름[bot]`으로 달림)
 
 1. GitHub → Settings → Developer settings → **GitHub Apps → New GitHub App**
-   - GitHub App name: 겹치지 않는 이름 (예: `screenproof-내계정`)
+   - GitHub App name: 겹치지 않는 이름 (예: `screenpin-내계정`)
    - Homepage URL: 뷰어 주소
    - Webhook: **Active 체크 해제**
    - Repository permissions → **Pull requests: Read and write** (나머지는 No access)
@@ -161,7 +163,7 @@ npx wrangler secret put GITHUB_TOKEN
 배포 전에 화면만 보고 싶다면:
 
 ```bash
-pnpm --filter @screenproof/viewer dev -- --from <프로젝트>/.pr-artifact
+pnpm --filter @screenpin/viewer dev -- --from <프로젝트>/.pr-artifact
 ```
 
 출력되는 `VIEWER` 링크를 브라우저로 엽니다 (메모리 저장소라 서버를 끄면 사라집니다).

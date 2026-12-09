@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 
-const VIRTUAL = '\0screenproof:prisma-client';
+const VIRTUAL = '\0screenpin:prisma-client';
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.turbo', 'coverage']);
 
 /** schema.prisma files in the repository (multi-file schemas included), searched a few levels deep. */
@@ -53,7 +53,7 @@ export function prismaEnumModule(schemas: string[]): string {
       `export const ${name} = Object.freeze({ ${values.map((v) => `${v}: ${JSON.stringify(v)}`).join(', ')} });`,
   );
   return [
-    '// screenproof: generated Prisma client was missing, so enums come from schema.prisma',
+    '// screenpin: generated Prisma client was missing, so enums come from schema.prisma',
     ...lines,
     `export const $Enums = { ${[...enums.keys()].join(', ')} };`,
     'class Decimal { constructor(v) { this.v = v; } toString() { return String(this.v); } toNumber() { return Number(this.v); } toFixed(d) { return Number(this.v).toFixed(d); } }',
@@ -84,7 +84,7 @@ function clientMissing(root: string): boolean {
 export function prismaEnumPlugin(root: string): Plugin {
   let missing: boolean | null = null;
   return {
-    name: 'screenproof:prisma-enums',
+    name: 'screenpin:prisma-enums',
     enforce: 'pre',
     resolveId(source) {
       if (

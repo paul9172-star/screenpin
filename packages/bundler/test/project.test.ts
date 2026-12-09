@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findPrismaSchemas, prismaEnumModule, resolveCssPackage, tsconfigAliases } from '../src';
+import { findPrismaSchemas, loadConfig, prismaEnumModule, resolveCssPackage, tsconfigAliases } from '../src';
 
 describe('tsconfig paths to a package directory', () => {
   it('alias the package source entry, not the folder', () => {
@@ -53,5 +53,16 @@ describe('Prisma enums without a generated client', () => {
     const mod = prismaEnumModule(schemas);
     expect(mod).toContain('export const Role = Object.freeze({ ADMIN: "ADMIN", USER: "USER" });');
     expect(mod).toContain('export const $Enums = { Role };');
+  });
+});
+
+describe('config file from before the rename', () => {
+  it('loads screenproof.config.ts, but screenpin.config.ts wins', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-cfg-'));
+    fs.writeFileSync(path.join(root, 'package.json'), '{}');
+    fs.writeFileSync(path.join(root, 'screenproof.config.json'), JSON.stringify({ env: { A: 'old' } }));
+    expect((await loadConfig(root))?.config.env?.A).toBe('old');
+    fs.writeFileSync(path.join(root, 'screenpin.config.json'), JSON.stringify({ env: { A: 'new' } }));
+    expect((await loadConfig(root))?.config.env?.A).toBe('new');
   });
 });

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { type ComponentStates, canonical } from '@screenproof/core';
+import { type ComponentStates, canonical } from '@screenpin/core';
 import react from '@vitejs/plugin-react';
 import { type Plugin, build } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -35,7 +35,7 @@ export type BundleOptions = {
 
 function nextFontPlugin(): Plugin {
   return {
-    name: 'screenproof:next-font',
+    name: 'screenpin:next-font',
     enforce: 'pre',
     transform(code, id) {
       if (!/\.[cm]?[jt]sx?$/.test(id)) return null;
@@ -142,7 +142,7 @@ export function resolveCssPackage(spec: string, from: string): string | null {
  */
 export function importChainPlugin(root: string): Plugin {
   return {
-    name: 'screenproof:import-chain',
+    name: 'screenpin:import-chain',
     buildEnd(error?: any) {
       const id: string | undefined = error?.id;
       if (!id) return;
@@ -159,15 +159,15 @@ export function importChainPlugin(root: string): Plugin {
         if (nm >= 0) return f.slice(nm + 13).replace(/^\.pnpm\/[^/]+\/node_modules\//, '');
         return path.relative(root, f.split('?')[0]!) || f;
       };
-      const steps = chain.filter((f) => !f.includes('.screenproof-work') && !f.includes('?commonjs')).map(short);
-      error.screenproofChain = (steps.length > 6 ? [...steps.slice(0, 2), '…', ...steps.slice(-3)] : steps).join(' → ');
+      const steps = chain.filter((f) => !f.includes('.screenpin-work') && !f.includes('?commonjs')).map(short);
+      error.screenpinChain = (steps.length > 6 ? [...steps.slice(0, 2), '…', ...steps.slice(-3)] : steps).join(' → ');
     },
   };
 }
 
 function cssImportPlugin(): Plugin {
   return {
-    name: 'screenproof:css-imports',
+    name: 'screenpin:css-imports',
     enforce: 'pre',
     transform(code, id) {
       if (!/\.css(\?|$)/.test(id) || id.includes('/node_modules/')) return null;
@@ -203,7 +203,7 @@ function workspaceSourcePlugin(): Plugin {
     return null;
   };
   return {
-    name: 'screenproof:workspace-source',
+    name: 'screenpin:workspace-source',
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer || /^[./\0]/.test(source) || /^[a-z][a-z0-9+.-]*:/i.test(source)) return null;
@@ -229,7 +229,7 @@ function workspaceSourcePlugin(): Plugin {
 /** A `"use server"` module becomes no-op functions: the action cannot run in an artifact, the form around it can render. */
 function serverActionPlugin(): Plugin {
   return {
-    name: 'screenproof:server-actions',
+    name: 'screenpin:server-actions',
     enforce: 'pre',
     transform(code, id) {
       if (!SOURCE_FILE.test(id) || id.includes('/node_modules/')) return null;
@@ -249,7 +249,7 @@ function baseUrlPlugin(baseUrl: string): Plugin {
     }
   };
   return {
-    name: 'screenproof:baseurl',
+    name: 'screenpin:baseurl',
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer || importer.includes('/node_modules/')) return null;
@@ -421,7 +421,7 @@ export async function bundleComponent(
     return {
       ok: false,
       code: classifyBuildError(message),
-      message: e?.screenproofChain ? `${first} (경로: ${e.screenproofChain})` : first,
+      message: e?.screenpinChain ? `${first} (경로: ${e.screenpinChain})` : first,
       ms: Date.now() - t0,
     };
   } finally {

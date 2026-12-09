@@ -143,7 +143,7 @@ describe('writeHarness', () => {
     expect(main).toContain('createRoot');
     expect(main).toContain('globals.css');
     expect(fs.existsSync(path.join(dir, 'next-navigation.tsx'))).toBe(true);
-    expect(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')).toContain('<title>A · Screenproof</title>');
+    expect(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')).toContain('<title>A · Screenpin</title>');
     const states = JSON.parse(fs.readFileSync(path.join(dir, '__states.json'), 'utf8'));
     expect(states.order).toEqual(['default', 'loading', 'empty', 'error', 'longText']);
     expect(main).toContain('e.source !== window.parent');
@@ -165,7 +165,7 @@ describe('env stub', () => {
     new Function('globalThis', code)(g);
     expect(g.process.env.NEXT_PUBLIC_APP_URL).toBe('http://localhost:3000');
     expect(g.process.env.NEXT_PUBLIC_CONTACT_EMAIL).toBe('user@example.com');
-    expect(g.process.env.NEXT_PUBLIC_KEY).toBe('screenproof-placeholder');
+    expect(g.process.env.NEXT_PUBLIC_KEY).toBe('screenpin-placeholder');
     expect(g.process.env.SKIP_ENV_VALIDATION).toBe('1');
     expect(g.process.env.DATABASE_URL).toBeUndefined();
     expect('NEXT_PUBLIC_X' in g.process.env).toBe(true);
@@ -341,21 +341,21 @@ describe('fallbackHtml', () => {
   });
 });
 
-describe('screenproof.config', () => {
+describe('screenpin.config', () => {
   it('loads a TypeScript config and applies css, decorator, env and mocks to the harness', async () => {
     const dir = tmp({
       'package.json': '{}',
       'styles/app.css': 'body{}',
-      'screenproof/decorator.tsx': 'export default function D({ children }: any) { return children; }',
-      'screenproof/api.ts': 'export const getUser = () => ({ name: "x" });',
+      'screenpin/decorator.tsx': 'export default function D({ children }: any) { return children; }',
+      'screenpin/api.ts': 'export const getUser = () => ({ name: "x" });',
       'src/A.tsx': 'export function A() { return null; }',
-      'screenproof.config.ts': `import { defineConfig } from 'screenproof';
+      'screenpin.config.ts': `import { defineConfig } from 'screenpin';
 const env: Record<string, string> = { NEXT_PUBLIC_API_URL: 'https://api.test', VITE_FLAG: 'on' };
 export default defineConfig({
   css: './styles/app.css',
-  decorator: './screenproof/decorator.tsx',
+  decorator: './screenpin/decorator.tsx',
   env,
-  mocks: { '@/lib/api': './screenproof/api.ts' },
+  mocks: { '@/lib/api': './screenpin/api.ts' },
   exclude: ['src/legacy/**'],
 });`,
     });
@@ -365,7 +365,7 @@ export default defineConfig({
     expect(loaded.exclude[0]!.test('src/legacy/old/Thing.tsx')).toBe(true);
     expect(loaded.exclude[0]!.test('src/Thing.tsx')).toBe(false);
     expect('@/lib/api'.replace(loaded.mocks[0]!.find, loaded.mocks[0]!.replacement)).toBe(
-      path.join(dir, 'screenproof/api.ts'),
+      path.join(dir, 'screenpin/api.ts'),
     );
 
     const ctx = loadProject(dir);

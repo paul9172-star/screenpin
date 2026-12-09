@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Screenproof isolation spike
+// Screenpin isolation spike
 // Picks real components from a React/Next.js repo, bundles each one into a single
 // self-contained HTML file with Vite, opens it headless with the network blocked,
 // and reports how many actually render. Answers one question before W1:

@@ -54,6 +54,6 @@ export type Env = {
   ALLOWED_REPOS?: string;
   /** optional: days a viewer link from the PR comment stays valid (default 30) */
   LINK_TTL_DAYS?: string;
-  /** optional: public origin, e.g. https://screenproof.example.workers.dev (defaults to the request origin) */
+  /** optional: public origin, e.g. https://screenpin.example.workers.dev (defaults to the request origin) */
   PUBLIC_ORIGIN?: string;
 };

@@ -1,14 +1,15 @@
 import { parseArgs } from 'node:util';
+import { envValue } from '@screenpin/core';
 import { doctor } from './doctor';
 import { init } from './init';
 import { VERSION, run } from './run';
 
-const HELP = `screenproof ${VERSION}
+const HELP = `screenpin ${VERSION}
 
 사용법:
-  screenproof run [옵션]      바뀐 컴포넌트를 찾아 단일 HTML로 렌더하고 PR 코멘트를 남깁니다
-  screenproof doctor [--root] 실행 환경을 점검합니다
-  screenproof init [옵션]     이 레포에 맞는 워크플로와 설정 초안을 만듭니다
+  screenpin run [옵션]      바뀐 컴포넌트를 찾아 단일 HTML로 렌더하고 PR 코멘트를 남깁니다
+  screenpin doctor [--root] 실행 환경을 점검합니다
+  screenpin init [옵션]     이 레포에 맞는 워크플로와 설정 초안을 만듭니다
 
 init 옵션:
   --root <dir>        앱 폴더 (모노레포면 apps/web 처럼, 기본: 현재 폴더)
@@ -33,7 +34,7 @@ run 옵션:
   --no-render         헤드리스 Chrome 렌더 확인을 건너뜀
   --keep              하네스 작업 폴더를 남김 (디버깅)
   --cache-dir <dir>   바뀌지 않은 컴포넌트의 번들·렌더 결과를 재사용 (같은 PR의 재실행)
-  --upload <url>      호스팅 뷰어에 올리고 코멘트에 뷰어 링크를 답니다 (SCREENPROOF_UPLOAD_TOKEN 필요)
+  --upload <url>      호스팅 뷰어에 올리고 코멘트에 뷰어 링크를 답니다 (SCREENPIN_UPLOAD_TOKEN 필요)
 `;
 
 async function main(): Promise<number> {
@@ -105,8 +106,8 @@ async function main(): Promise<number> {
       previewUrl: values['preview-url'],
       json: values.json!,
       keep: values.keep!,
-      cacheDir: values['cache-dir'] ?? process.env.SCREENPROOF_CACHE_DIR,
-      upload: values.upload ?? process.env.SCREENPROOF_VIEWER_URL,
+      cacheDir: values['cache-dir'] ?? envValue('CACHE_DIR'),
+      upload: values.upload ?? envValue('VIEWER_URL'),
       render: !values['no-render'],
     });
   }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { canonical } from '@screenproof/core';
+import { canonical } from '@screenpin/core';
 import { firstFile, workspaceSourceEntry } from './workspace';
 
 export type Alias = { find: RegExp; replacement: string };
@@ -15,7 +15,7 @@ export type ProjectContext = {
   /** tsconfig `baseUrl`, absolute, when the project sets one (bare imports like `components/x` resolve from it) */
   baseUrl: string | null;
   globalCss: string | null;
-  /** screenproof.config.ts, when the project has one (set by the CLI after loading) */
+  /** screenpin.config.ts, when the project has one (set by the CLI after loading) */
   config?: import('./config').LoadedConfig | null;
   has(name: string): boolean;
   installed(name: string): string | null;

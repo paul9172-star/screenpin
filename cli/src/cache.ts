@@ -60,7 +60,7 @@ export function cacheKey(o: {
   extraFiles: (string | null | undefined)[];
 }): string {
   const h = createHash('sha256');
-  h.update(`screenproof ${o.version}\0${o.id}\0${o.exportName}\0`);
+  h.update(`screenpin ${o.version}\0${o.id}\0${o.exportName}\0`);
   const files = new Map<string, string>();
   for (const f of localClosure(o.sf)) files.set(f.getFilePath(), f.getFullText());
   for (const rel of PROJECT_FILES) {

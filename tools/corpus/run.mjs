@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Screenproof measurement corpus.
+ * Screenpin measurement corpus.
  *
  * Clones each repo in repos.json at a pinned commit, installs it once, simulates a PR that touches every
- * component file, runs `screenproof run --dry-run`, and reports per repo:
+ * component file, runs `screenpin run --dry-run`, and reports per repo:
  *   render-ok rate (default state renders with styles, excluding intended server-only fallbacks),
  *   pieces that need a parent, unstyled renders, bundle failures, crashes, time and output size.
  * With a baseline it marks regressions, so a fix for one repo cannot quietly break another.
@@ -90,7 +90,7 @@ function prepare(r) {
   for (const s of [
     `checkout -q -f ${r.commit}`,
     'clean -fdq',
-    'config user.email corpus@screenproof.local',
+    'config user.email corpus@screenpin.local',
     'config user.name corpus',
     `tag -f sp-base ${r.commit}`,
   ]) {
@@ -120,7 +120,7 @@ function measure(r) {
   const res = spawnSync(
     'node',
     [
-      'cli/bin/screenproof.mjs',
+      'cli/bin/screenpin.mjs',
       'run',
       '--root',
       prep.root,
@@ -221,7 +221,7 @@ const sum = (k) => okRows.reduce((n, r) => n + (r[k] ?? 0), 0);
 const totalDenom = okRows.reduce((n, r) => n + r.detected - r.intendedFallback, 0);
 const summary = {
   generated_at: new Date().toISOString(),
-  screenproof: git('rev-parse --short HEAD', spRoot).stdout.trim(),
+  screenpin: git('rev-parse --short HEAD', spRoot).stdout.trim(),
   repos: results.length,
   crashes: results.filter((r) => r.status === 'crash').length,
   setupFailed: results.filter((r) => r.status === 'setup_failed').length,
@@ -237,7 +237,7 @@ const summary = {
 };
 
 const lines = [
-  `# Screenproof 코퍼스 결과 (${summary.generated_at.slice(0, 16).replace('T', ' ')} UTC, ${summary.screenproof})`,
+  `# Screenpin 코퍼스 결과 (${summary.generated_at.slice(0, 16).replace('T', ' ')} UTC, ${summary.screenpin})`,
   '',
   `**합계 ${pct(summary.rate)}** (${summary.renderOk}/${summary.denominator}) · 크래시 ${summary.crashes} · 단독 렌더 불가 ${summary.needsParent} · 스타일 미적용 ${summary.unstyled} · 번들 실패 ${summary.bundleFail} · ${summary.seconds}s · ${summary.outputMB}MB`,
   '',

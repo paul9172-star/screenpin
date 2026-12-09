@@ -1,9 +1,9 @@
-# Screenproof: 화면 파일을 바꾼 PR마다 바뀐 컴포넌트를 상태 5가지로 그려 PR에 코멘트와 뷰어 링크를 남깁니다.
+# Screenpin: 화면 파일을 바꾼 PR마다 바뀐 컴포넌트를 상태 5가지로 그려 PR에 코멘트와 뷰어 링크를 남깁니다.
 # 필요한 값 (Settings → Secrets and variables → Actions):
-#   Secret   SCREENPROOF_UPLOAD_TOKEN   호스팅 뷰어 업로드 토큰
-#   Variable SCREENPROOF_VIEWER_URL     호스팅 뷰어 주소 (끝 / 없이)
+#   Secret   SCREENPIN_UPLOAD_TOKEN   호스팅 뷰어 업로드 토큰
+#   Variable SCREENPIN_VIEWER_URL     호스팅 뷰어 주소 (끝 / 없이)
 # 둘 다 없으면 뷰어 링크 대신 아티팩트 zip 링크를 답니다.
-name: Screenproof
+name: Screenpin
 
 on:
   pull_request:
@@ -13,10 +13,10 @@ on:
       - "app/**"
       - "src/**"
       - "design-system/**"
-      - "screenproof.config.*"
+      - "screenpin.config.*"
 
 concurrency:
-  group: screenproof-${{ github.event.pull_request.number }}
+  group: screenpin-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -24,7 +24,7 @@ permissions:
   pull-requests: write # PR 코멘트
 
 jobs:
-  screenproof:
+  screenpin:
     # Draft PR은 건너뜁니다. "Ready for review"를 누르면 돌아요
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -39,7 +39,7 @@ jobs:
           cache: npm
       - name: Install dependencies (no lifecycle scripts)
         run: npm ci --ignore-scripts
-      - uses: paul9172-star/screenproof@main
+      - uses: paul9172-star/screenpin@main
         with:
-          viewer-url: ${{ vars.SCREENPROOF_VIEWER_URL }}
-          upload-token: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
+          viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
+          upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}

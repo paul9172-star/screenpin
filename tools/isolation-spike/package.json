@@ -1,5 +1,5 @@
 {
-  "name": "screenproof-isolation-spike",
+  "name": "screenpin-isolation-spike",
   "version": "0.1.0",
   "private": true,
   "description": "Measure how many real React components render in isolation as single-file HTML bundles",

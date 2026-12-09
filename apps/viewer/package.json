@@ -1,10 +1,10 @@
 {
-  "name": "@screenproof/viewer",
+  "name": "@screenpin/viewer",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Screenproof 호스팅 뷰어: 아티팩트 업로드·서빙, 서명 링크, 핀 코멘트 (Cloudflare Workers + R2 + D1)",
+  "description": "Screenpin 호스팅 뷰어: 아티팩트 업로드·서빙, 서명 링크, 핀 코멘트 (Cloudflare Workers + R2 + D1)",
   "scripts": {
     "build:ui": "node scripts/build-ui.mjs",
     "dev": "tsx scripts/dev.ts",
