@@ -1,5 +1,7 @@
 # Screenpin
 
+![Screenpin: PR을 올리면 바뀐 화면만 5가지 상태로 자동 생성되고, 뷰어에서 찍은 핀이 PR 댓글로 동기화됩니다. 설치부터 Cloudflare 웹 뷰어까지 한 번에](docs/images/overview-ko.png)
+
 ![Screenpin 뷰어: 바뀐 컴포넌트를 상태별로 보고, 화면에 핀을 찍어 코멘트를 남깁니다](docs/images/viewer.png)
 
 <sub>뷰어 화면. 기획자(멤버)와 디자이너(게스트 링크)가 결제 요약 화면에 핀 코멘트를 남겼고, 같은 내용이 PR 댓글로도 달립니다.</sub>
