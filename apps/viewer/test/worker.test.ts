@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { LIMITS, STALE_UPLOAD_MS, cleanup } from '../src/limits';
 import { signToken, verifyToken } from '../src/token';
 import { ARTIFACT_CSP, createHandler, safeArtifactPath } from '../src/worker';
 import { hasSqlite, testEnv } from './fakes';
@@ -232,8 +233,135 @@ describe.skipIf(!hasSqlite)('pins and review', () => {
   });
 });
 
+const del = (handle: ReturnType<typeof createHandler>, env: ReturnType<typeof testEnv>, p: string, t: string) =>
+  handle(new Request(`${BASE}${p}`, { method: 'DELETE', headers: { authorization: `Bearer ${t}` } }), env);
+
+describe.skipIf(!hasSqlite)('pilot hardening', () => {
+  it('revokes a guest link at once and lists it as revoked', async () => {
+    const { env, handle, runId, member } = await uploadedRun();
+    const made = (await (
+      await post(handle, env, `/api/runs/${runId}/guest-links`, member, { days: 7, name: '박디자인' })
+    ).json()) as { id: string; url: string };
+    const guest = new URL(made.url).searchParams.get('t')!;
+    expect((await get(handle, env, `/api/runs/${runId}`, guest)).status).toBe(200);
+    expect((await get(handle, env, `/r/${runId}`, guest)).status).toBe(200);
+    // guests cannot list or revoke
+    expect((await get(handle, env, `/api/runs/${runId}/guest-links`, guest)).status).toBe(403);
+    expect((await del(handle, env, `/api/runs/${runId}/guest-links/${made.id}`, guest)).status).toBe(403);
+
+    expect((await del(handle, env, `/api/runs/${runId}/guest-links/${made.id}`, member)).status).toBe(200);
+    expect((await get(handle, env, `/api/runs/${runId}`, guest)).status).toBe(401);
+    expect((await get(handle, env, `/r/${runId}`, guest)).status).toBe(401);
+    const { links } = (await (await get(handle, env, `/api/runs/${runId}/guest-links`, member)).json()) as any;
+    expect(links).toHaveLength(1);
+    expect(links[0].name).toBe('박디자인');
+    expect(links[0].revoked_at).toBeTypeOf('number');
+    // the member link still works; revoking twice is a 404
+    expect((await get(handle, env, `/api/runs/${runId}`, member)).status).toBe(200);
+    expect((await del(handle, env, `/api/runs/${runId}/guest-links/${made.id}`, member)).status).toBe(404);
+  });
+
+  it('rejects guest tokens that name no guest link, even when signed', async () => {
+    const { env, handle, runId } = await uploadedRun();
+    const e = Math.floor(Date.now() / 1000) + 600;
+    const bare = await signToken(env.SIGNING_KEY, { r: runId, s: 'guest', e });
+    const madeUp = await signToken(env.SIGNING_KEY, { r: runId, s: 'guest', e, g: '0123456789abcdef' });
+    expect((await get(handle, env, `/api/runs/${runId}`, bare)).status).toBe(401);
+    expect((await get(handle, env, `/api/runs/${runId}`, madeUp)).status).toBe(401);
+  });
+
+  it('reuses one revocable link for PR comments', async () => {
+    const fakeFetch = (async () => new Response(JSON.stringify({ id: 1 }), { status: 201 })) as unknown as typeof fetch;
+    const env = testEnv({ GITHUB_TOKEN: 'gh' });
+    const { handle, runId, member } = await uploadedRun(env, createHandler({ fetch: fakeFetch }));
+    const pin = { componentId: 'EmptyCart', state: 'default', viewport: 1280, x: 10, y: 10, body: 'a', author: '김' };
+    await post(handle, env, `/api/runs/${runId}/pins`, member, pin);
+    await post(handle, env, `/api/runs/${runId}/pins`, member, pin);
+    const { links } = (await (await get(handle, env, `/api/runs/${runId}/guest-links`, member)).json()) as any;
+    expect(links).toHaveLength(1);
+    expect(links[0].kind).toBe('pr');
+  });
+
+  it('limits pins per client per minute with 429 and Retry-After', async () => {
+    let t = Date.UTC(2026, 11, 9, 3, 0, 5);
+    const env = testEnv();
+    const { handle, runId, member } = await uploadedRun(env, createHandler({ now: () => t }));
+    const pin = { componentId: 'EmptyCart', state: 'default', viewport: 1280, x: 1, y: 1, body: 'a', author: '김' };
+    for (let i = 0; i < LIMITS.pinMinute.max; i++)
+      expect((await post(handle, env, `/api/runs/${runId}/pins`, member, pin)).status).toBe(201);
+    const over = await post(handle, env, `/api/runs/${runId}/pins`, member, pin);
+    expect(over.status).toBe(429);
+    expect(Number(over.headers.get('retry-after'))).toBe(55);
+    t += 60_000;
+    expect((await post(handle, env, `/api/runs/${runId}/pins`, member, pin)).status).toBe(201);
+  });
+
+  it('limits new runs per repo per hour', async () => {
+    const env = testEnv();
+    const handle = createHandler();
+    const create = () =>
+      handle(
+        new Request(`${BASE}/api/runs`, {
+          method: 'POST',
+          headers: up,
+          body: JSON.stringify({ repo: 'acme/busy', pr: 1, sha: 'abc' }),
+        }),
+        env,
+      );
+    for (let i = 0; i < LIMITS.runHour.max; i++) expect((await create()).status).toBe(201);
+    expect((await create()).status).toBe(429);
+  });
+
+  it('lets a member delete a run with its files; guests cannot', async () => {
+    const { env, handle, runId, member } = await uploadedRun();
+    const made = (await (await post(handle, env, `/api/runs/${runId}/guest-links`, member, {})).json()) as any;
+    const guest = new URL(made.url).searchParams.get('t')!;
+    expect((await del(handle, env, `/api/runs/${runId}`, guest)).status).toBe(403);
+    expect((await del(handle, env, `/api/runs/${runId}`, member)).status).toBe(200);
+    expect((env.ARTIFACTS as any).store.size).toBe(0);
+    expect((await get(handle, env, `/api/runs/${runId}`, member)).status).toBe(404);
+  });
+
+  it('cron deletes expired runs and abandoned uploads, keeps live ones', async () => {
+    const env = testEnv();
+    const live = await uploadedRun(env);
+    const old = await uploadedRun(env);
+    await env.DB.prepare('UPDATE runs SET expires_at = ? WHERE id = ?')
+      .bind(Date.now() - 1, old.runId)
+      .run();
+    const abandoned = await live.handle(
+      new Request(`${BASE}/api/runs`, {
+        method: 'POST',
+        headers: up,
+        body: JSON.stringify({ repo: 'acme/shop', pr: 8, sha: 'x' }),
+      }),
+      env,
+    );
+    const { runId: stale } = (await abandoned.json()) as { runId: string };
+    await env.DB.prepare('UPDATE runs SET created_at = ? WHERE id = ?')
+      .bind(Date.now() - STALE_UPLOAD_MS - 1, stale)
+      .run();
+    const r = await cleanup(env, Date.now());
+    expect(r.runs).toBe(2);
+    expect(r.files).toBe(2); // artifact + manifest of the expired run; the abandoned upload had none
+    const ids = (await env.DB.prepare('SELECT id FROM runs').all<{ id: string }>()).results.map((x) => x.id);
+    expect(ids).toEqual([live.runId]);
+    const keys = [...(env.ARTIFACTS as any).store.keys()] as string[];
+    expect(keys.every((k) => k.startsWith(`runs/${live.runId}/`))).toBe(true);
+  });
+});
+
 describe('ui assets', () => {
   it('are regenerated from app.js and app.css', () => {
     execFileSync('node', [path.join(__dirname, '../scripts/build-ui.mjs'), '--check']);
+  });
+});
+
+describe('worker entry', () => {
+  it('exports only the default handler (workerd rejects other named exports)', async () => {
+    const mod = await import('../src/index');
+    expect(Object.keys(mod)).toEqual(['default']);
+    expect(typeof mod.default.fetch).toBe('function');
+    expect(typeof mod.default.scheduled).toBe('function');
   });
 });

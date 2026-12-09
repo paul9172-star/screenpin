@@ -1,7 +1,7 @@
 # Screenproof viewer — Cloudflare Workers + R2 + D1
 # Setup: see docs/DEPLOY.md (account, bucket, database, secrets).
 name = "screenproof-viewer"
-main = "src/worker.ts"
+main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
@@ -15,9 +15,14 @@ database_name = "screenproof"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"   # wrangler d1 create screenproof
 migrations_dir = "migrations"
 
+# Daily cleanup of expired runs and abandoned uploads (UTC). Test locally: wrangler dev --test-scheduled
+[triggers]
+crons = ["17 18 * * *"]   # 03:17 KST
+
 [vars]
 LINK_TTL_DAYS = "30"
-# ALLOWED_REPOS = "owner/repo,owner/other"
+# only these repos may upload (pilot); empty = any repo holding the upload token
+ALLOWED_REPOS = "paul9172-star/pm-job-dashboard,paul9172-star/screenproof"
 # PUBLIC_ORIGIN = "https://screenproof-viewer.<account>.workers.dev"
 
 # Secrets (wrangler secret put …): SIGNING_KEY, UPLOAD_TOKEN, GITHUB_TOKEN (optional)

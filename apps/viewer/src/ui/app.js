@@ -176,7 +176,11 @@
       'header',
       { class: 'bar' },
       h('span', { class: 'brand' }, 'Screenproof'),
-      h('span', { class: 'meta' }, d.run.repo + ' #' + d.run.pr + ' · ' + d.run.sha.slice(0, 7)),
+      h(
+        'span',
+        { class: 'meta', title: d.run.repo + ' #' + d.run.pr },
+        d.run.repo + ' #' + d.run.pr + ' · ' + d.run.sha.slice(0, 7),
+      ),
       stateSeg,
       vpSeg,
       h(
@@ -426,6 +430,17 @@
         body.append(
           h('div', { class: 'item' }, h('div', { class: 'who' }, STATE_KO[s.state] + ' 오류'), h('p', null, s.message)),
         );
+      body.append(
+        h(
+          'div',
+          { class: 'item' },
+          h('div', { class: 'who' }, '보관'),
+          h('p', null, fmtTime(S.data.run.expiresAt) + '에 화면과 코멘트가 자동으로 지워져요.'),
+          S.data.scope === 'member'
+            ? h('button', { type: 'button', class: 'btn warn', onclick: deleteRun }, '이 실행 지금 지우기')
+            : null,
+        ),
+      );
     }
     return h(
       'aside',
@@ -495,16 +510,110 @@
     S.tab = 'pins';
     render();
   }
+  // ---------- guest links: create, copy, revoke ----------
   async function share() {
-    const name = prompt('초대할 분의 이름 (선택)', '') || undefined;
-    try {
-      const { url, days } = await api('/guest-links', { method: 'POST', body: JSON.stringify({ days: 7, name }) });
+    const dlg = h('dialog', { class: 'share', 'aria-label': '게스트 초대 링크' });
+    const name = h('input', { type: 'text', placeholder: '초대할 분 이름 (선택)', maxlength: '60' });
+    const days = h(
+      'select',
+      { 'aria-label': '유효 기간' },
+      [1, 7, 14, 30].map((d) => h('option', { value: String(d), selected: d === 7 }, d + '일')),
+    );
+    const list = h('ul', { class: 'links' });
+    const close = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    async function refresh() {
       try {
-        await navigator.clipboard.writeText(url);
-        toast('게스트 링크를 복사했어요 (' + days + '일간 유효)');
-      } catch {
-        prompt('게스트 링크 (' + days + '일간 유효)', url);
+        const { links } = await api('/guest-links');
+        list.replaceChildren(
+          ...(links.length ? links : [null]).map((l) =>
+            l
+              ? h(
+                  'li',
+                  { class: l.revoked_at ? 'off' : '' },
+                  h('span', { class: 'who' }, l.name || '(이름 없음)'),
+                  h(
+                    'span',
+                    { class: 'when' },
+                    l.revoked_at
+                      ? '취소됨 · ' + fmtTime(l.revoked_at)
+                      : l.expires_at < Date.now()
+                        ? '만료됨'
+                        : '~' + fmtTime(l.expires_at) + '까지',
+                  ),
+                  !l.revoked_at && l.expires_at > Date.now()
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          class: 'btn warn',
+                          onclick: async () => {
+                            const what = l.kind === 'pr' ? 'PR 댓글에 달린 링크' : (l.name || '이') + ' 링크';
+                            if (!confirm(what + '를 취소할까요? 이 링크로는 더 이상 열 수 없어요.')) return;
+                            try {
+                              await api('/guest-links/' + l.id, { method: 'DELETE' });
+                              toast('링크를 취소했어요');
+                              refresh();
+                            } catch (err) {
+                              toast(err.message);
+                            }
+                          },
+                        },
+                        '취소',
+                      )
+                    : null,
+                )
+              : h('li', { class: 'empty' }, '아직 만든 게스트 링크가 없어요'),
+          ),
+        );
+      } catch (err) {
+        list.replaceChildren(h('li', { class: 'empty' }, err.message));
       }
+    }
+    async function create() {
+      try {
+        const res = await api('/guest-links', {
+          method: 'POST',
+          body: JSON.stringify({ days: Number(days.value), name: name.value.trim() || undefined }),
+        });
+        try {
+          await navigator.clipboard.writeText(res.url);
+          toast('게스트 링크를 복사했어요 (' + res.days + '일간 유효)');
+        } catch {
+          prompt('게스트 링크 (' + res.days + '일간 유효)', res.url);
+        }
+        name.value = '';
+        refresh();
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+    dlg.append(
+      h('h2', null, '게스트 초대'),
+      h('p', { class: 'hint' }, '링크를 받은 사람은 로그인 없이 보고 핀을 남길 수 있어요. 언제든 취소할 수 있어요.'),
+      h(
+        'div',
+        { class: 'row' },
+        name,
+        days,
+        h('button', { type: 'button', class: 'btn primary', onclick: create }, '링크 만들고 복사'),
+      ),
+      list,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: close }, '닫기')),
+    );
+    dlg.addEventListener('cancel', close);
+    document.body.append(dlg);
+    dlg.showModal();
+    refresh();
+  }
+  async function deleteRun() {
+    if (!confirm('이 PR 실행의 화면·코멘트·게스트 링크를 모두 지울까요? 되돌릴 수 없어요. (PR에 달린 댓글은 남아요)'))
+      return;
+    try {
+      await api('', { method: 'DELETE' });
+      root.replaceChildren(h('div', { class: 'empty' }, '실행을 지웠어요. 이 링크는 더 이상 열리지 않아요.'));
     } catch (err) {
       toast(err.message);
     }

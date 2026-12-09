@@ -193,5 +193,6 @@ describe('Intl option strings', () => {
     const s: JsonSchema = { type: 'string' };
     expect(mockValue(s, 'default', 'numberingSystem')).toBe('latn');
     expect(mockValue(s, 'default', 'timeZone')).toBe('Asia/Seoul');
+    expect(mockValue(s, 'longText', 'numberingSystem')).toBe('latn');
   });
 });

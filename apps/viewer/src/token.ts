@@ -1,12 +1,13 @@
 /**
  * Signed, expiring links. No session store: a token says which run, what it may do, and until when.
  *   member — from the PR comment: view, pin, create guest links
- *   guest  — from a guest link: view and pin, shown as "(guest)"
+ *   guest  — from a guest link: view and pin, shown as "(guest)"; revocable (claim g → guest_links row)
  *   file   — short-lived (15 min), for the sandboxed artifact iframe only
  */
 
 export type Scope = 'member' | 'guest' | 'file';
-export type TokenClaims = { r: string; s: Scope; e: number; n?: string };
+/** g: guest link id (guest scope only) — checked against D1 so a link can be revoked */
+export type TokenClaims = { r: string; s: Scope; e: number; n?: string; g?: string };
 
 const enc = new TextEncoder();
 
