@@ -28,6 +28,7 @@ import {
   changedFiles,
   changedRanges,
   classify,
+  fetchEndpoints,
   findCandidates,
   findParent,
   generateStates,
@@ -327,7 +328,9 @@ async function runInner(o: RunOptions): Promise<number> {
       };
       log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
       log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
-      const states = generateStates(m.props_schema, cls.providers);
+      const endpoints = fetchEndpoints(entry.sf);
+      const states = generateStates(m.props_schema, cls.providers, endpoints);
+      if (endpoints.length) log(`     ├ API mock: ${endpoints.map((e) => `${e.prefix} (${e.typeName})`).join(', ')}`);
       statesById.set(c.id, states);
       m.state_coverage = states.coverage;
 

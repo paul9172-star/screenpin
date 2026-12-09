@@ -1,6 +1,7 @@
 export * from './classify';
 export * from './components';
 export * from './diff';
+export * from './fetchmock';
 export * from './git';
 export * from './literals';
 export * from './mock';

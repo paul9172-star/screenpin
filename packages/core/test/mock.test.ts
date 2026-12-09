@@ -196,3 +196,35 @@ describe('Intl option strings', () => {
     expect(mockValue(s, 'longText', 'numberingSystem')).toBe('latn');
   });
 });
+
+describe('date-shaped keys', () => {
+  const str: JsonSchema = { type: 'string' };
+  const nullableStr: JsonSchema = { anyOf: [{ type: 'string' }, { type: 'null' }] };
+  it('give deadlines a future date', () => {
+    const v = mockValue(nullableStr, 'default', 'deadline') as string;
+    expect(Date.parse(v)).toBeGreaterThan(Date.parse(FROZEN_TIME));
+    expect(Date.parse(mockValue(str, 'default', 'dueDate') as string)).toBeGreaterThan(Date.parse(FROZEN_TIME));
+  });
+  it('leave "already ended" timestamps empty when nullable', () => {
+    expect(mockValue(nullableStr, 'default', 'expiredAt')).toBeNull();
+    expect(mockValue(nullableStr, 'longText', 'deletedAt')).toBeNull();
+    // not nullable: keep a value
+    expect(mockValue(str, 'default', 'expiredAt')).toBe(FROZEN_TIME);
+  });
+});
+
+describe('generateStates with API endpoints', () => {
+  it('answers default/empty/longText from the response schema and marks the data states effective', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: { jobs: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' } } } } },
+    };
+    const s = generateStates({ type: 'object', properties: {} }, [], [{ prefix: '/api/jobs', schema, typeName: 'P' }]);
+    const m = s.fetchMocks![0]!;
+    expect((m.responses.default as any).jobs.length).toBeGreaterThan(0);
+    expect((m.responses.empty as any).jobs).toEqual([]);
+    expect(m.responses.loading).toBeUndefined();
+    expect(s.coverage.find((c) => c.state === 'loading')?.effective).toBe(true);
+    expect(s.coverage.find((c) => c.state === 'empty')?.effective).toBe(true);
+  });
+});

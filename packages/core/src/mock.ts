@@ -1,3 +1,4 @@
+import { type FetchEndpoint, jsonSafe } from './fetchmock';
 import type { JsonSchema } from './schema';
 
 /** The five review states (spec FR-04). Order matters: it is the tab order and the 1–5 shortcuts. */
@@ -40,6 +41,21 @@ const COUNT_KEY = /(count|total|length|size|qty|quantity)$/i;
 const SKIP_MOCK_KEY =
   /^(dangerouslySetInnerHTML|ref|key|suppressContentEditableWarning|suppressHydrationWarning|render|as|component)$/;
 
+// timestamps that mark an item as finished; null in the normal states when the type allows it
+const NEGATIVE_TIME_KEY =
+  /^(expired|deleted|archived|cancell?ed|closed|revoked|banned|failed|removed|disabled|suspended)(At|_at|On|_on|Date|Time)$/i;
+// dates that lie ahead (D-day, due, expiry): a fixed future date so "D-10" renders, not "D-NaN"
+const FUTURE_DATE_KEY =
+  /(deadline|due(At|Date)?$|^due$|expires?(At|_at|On)?$|expiry|until$|closes?(At|_at|On)$|endsAt$|ends_at$)/i;
+const FUTURE_TIME = new Date(Date.parse(FROZEN_TIME) + 10 * 86400_000).toISOString();
+// as text, a deadline is usually a DB date column ("2026-12-17"); date-only also parses everywhere ISO does
+const FUTURE_DAY = FUTURE_TIME.slice(0, 10);
+
+const allowsNull = (s: JsonSchema) =>
+  s.type === 'null' ||
+  (Array.isArray(s.type) && s.type.includes('null')) ||
+  Boolean(s.anyOf?.some((x) => x.type === 'null'));
+
 type Hint = { value: string | number; long?: string | number };
 
 /** Sample sets so list items differ ("김민수, 이서연, 박준호" rather than the same name three times). */
@@ -49,6 +65,7 @@ const nth = (list: string[], i: number) => list[i % list.length]!;
 function hintFor(key: string, type: 'string' | 'number', schema: JsonSchema, i = 0): Hint | null {
   const k = key.toLowerCase();
   if (type === 'string') {
+    if (FUTURE_DATE_KEY.test(key)) return { value: FUTURE_DAY, long: FUTURE_DAY };
     if (schema.format === 'date-time' || /^(date|time|datetime|timestamp)$/i.test(key) || /(At|Date|Time)$/.test(key))
       return { value: FROZEN_TIME };
     // Intl.NumberFormat 등이 형식이 틀리면 throw하므로 통화·로케일은 유효한 값을 쓴다
@@ -133,13 +150,15 @@ export function mockValue(schema: JsonSchema, state: UiState, key = '', depth = 
   if (schema['x-artifact'] === 'handler') return FN_MARKER;
   if (schema['x-artifact'] === 'component') return { __sp_comp: true };
   // revived into a Date by the harness (fixtures are JSON)
-  if (schema['x-artifact'] === 'date') return { __sp_date: FROZEN_TIME };
+  if (schema['x-artifact'] === 'date') return { __sp_date: FUTURE_DATE_KEY.test(key) ? FUTURE_TIME : FROZEN_TIME };
   if (schema['x-artifact'] === 'element')
     return elementMarker(state === 'longText' ? '아주 긴 버튼 문구가 들어갑니다 '.repeat(3).trim() : '열기');
   if (schema['x-artifact'] === 'unknown') {
     if (state === 'error' && ERROR_TEXT_KEY.test(key)) return { message: ERROR_MESSAGE };
     return undefined;
   }
+  // "this already ended" timestamps (expiredAt, deletedAt…): set, they turn every item into its finished state
+  if (state !== 'error' && NEGATIVE_TIME_KEY.test(key) && allowsNull(schema)) return null;
   if (schema['x-artifact'] === 'richtext')
     return state === 'longText' ? '예시 콘텐츠가 길게 이어집니다. '.repeat(6).trim() : '예시 콘텐츠';
   if (schema.enum?.length) {
@@ -213,7 +232,13 @@ export function mockValue(schema: JsonSchema, state: UiState, key = '', depth = 
 
 export type StateCoverage = { state: UiState; effective: boolean; reason: string };
 export type StateFixture = { props: Record<string, unknown>; fetch: 'pending' | 'reject' | 'empty' };
-export type ComponentStates = { fixtures: Record<UiState, StateFixture>; coverage: StateCoverage[] };
+/** Answers for the component's own GET requests, per state (absent = the state's fetch mode decides). */
+export type FetchMock = { prefix: string; responses: Partial<Record<UiState, unknown>> };
+export type ComponentStates = {
+  fixtures: Record<UiState, StateFixture>;
+  coverage: StateCoverage[];
+  fetchMocks?: FetchMock[];
+};
 
 /** Whether a longText fixture can change anything: a string, list or rich text anywhere in the props. */
 function hasText(s: JsonSchema, depth: number): boolean {
@@ -232,9 +257,22 @@ function propKeys(schema: JsonSchema): [string, JsonSchema][] {
  * Generate all five state fixtures from the props schema, plus an honest note per state on whether it
  * actually shows something different. `providers` comes from classification (e.g. "query", "swr").
  */
-export function generateStates(schema: JsonSchema, providers: string[] = []): ComponentStates {
+export function generateStates(
+  schema: JsonSchema,
+  providers: string[] = [],
+  endpoints: FetchEndpoint[] = [],
+): ComponentStates {
   const props = propKeys(schema);
-  const dataHook = providers.some((p) => p === 'query' || p === 'swr' || p === 'apollo');
+  const fetchMocks: FetchMock[] = endpoints.map((e) => ({
+    prefix: e.prefix,
+    responses: {
+      default: jsonSafe(mockValue(e.schema, 'default')),
+      empty: jsonSafe(mockValue(e.schema, 'empty')),
+      longText: jsonSafe(mockValue(e.schema, 'longText')),
+    },
+  }));
+  const api = fetchMocks.length ? fetchMocks.map((f) => f.prefix).join(', ') : '';
+  const dataHook = Boolean(api) || providers.some((p) => p === 'query' || p === 'swr' || p === 'apollo');
   const fixtures = {} as Record<UiState, StateFixture>;
   for (const state of UI_STATES) {
     const value = mockValue({ type: 'object', properties: schema.properties ?? {} }, state) as Record<string, unknown>;
@@ -253,9 +291,11 @@ export function generateStates(schema: JsonSchema, providers: string[] = []): Co
     {
       state: 'default',
       effective: true,
-      reason: dataHook
-        ? 'props 타입 기반 Mock (데이터 응답 Fixture 없음: 로딩처럼 보일 수 있음)'
-        : 'props 타입 기반 Mock',
+      reason: api
+        ? `props 타입 기반 Mock + API 응답 타입 기반 Mock (${api})`
+        : dataHook
+          ? 'props 타입 기반 Mock (데이터 응답 Fixture 없음: 로딩처럼 보일 수 있음)'
+          : 'props 타입 기반 Mock',
     },
     loadingProp
       ? { state: 'loading', effective: true, reason: `props.${loadingProp[0]}=true` }
@@ -274,7 +314,9 @@ export function generateStates(schema: JsonSchema, providers: string[] = []): Co
         : { state: 'error', effective: false, reason: '오류를 표현할 props나 데이터 훅이 없음' },
     textual
       ? { state: 'longText', effective: true, reason: '문자열 4~5배, 목록 30건, 금액 9자리' }
-      : { state: 'longText', effective: false, reason: '문자열·목록 props가 없음' },
+      : api
+        ? { state: 'longText', effective: true, reason: 'API 응답의 문자열 4~5배, 목록 30건' }
+        : { state: 'longText', effective: false, reason: '문자열·목록 props가 없음' },
   ];
-  return { fixtures, coverage };
+  return fetchMocks.length ? { fixtures, coverage, fetchMocks } : { fixtures, coverage };
 }
