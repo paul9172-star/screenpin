@@ -13,7 +13,7 @@ const deps = new Set();
 for (const pkg of ['cli', 'packages/core', 'packages/bundler', 'packages/github']) {
   const json = JSON.parse(fs.readFileSync(path.join(root, pkg, 'package.json'), 'utf8'));
   for (const d of Object.keys({ ...json.dependencies, ...json.peerDependencies }))
-    if (!d.startsWith('@screenproof/')) deps.add(d);
+    if (!d.startsWith('@screenpin/')) deps.add(d);
 }
 
 await build({

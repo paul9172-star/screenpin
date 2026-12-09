@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadProject } from '@screenproof/bundler';
-import { canonical, git, topLevel } from '@screenproof/core';
+import { loadProject } from '@screenpin/bundler';
+import { canonical, git, topLevel } from '@screenpin/core';
 
 /** Environment check (spec §8.2 `doctor`). Exit code 1 only when a run would certainly fail. */
 export function doctor(rootArg?: string): number {

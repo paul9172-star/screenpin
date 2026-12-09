@@ -172,7 +172,7 @@ describe.skipIf(!hasSqlite)('pins and review', () => {
     const { pin } = (await res.json()) as any;
     expect(pin.sync_state).toBe('synced');
     expect(calls[0]!.url).toBe('https://api.github.com/repos/acme/shop/issues/7/comments');
-    expect(calls[0]!.body.body).toContain('📍 **김기획** (member, via Screenproof)');
+    expect(calls[0]!.body.body).toContain('📍 **김기획** (member, via Screenpin)');
     expect(calls[0]!.body.body).toContain('pin 42.1%, 63.5% · state=empty · viewport=375 · sha=abc1234');
     const list = (await (await get(handle, env, `/api/runs/${runId}/pins`, member)).json()) as any;
     expect(list.pins).toHaveLength(1);

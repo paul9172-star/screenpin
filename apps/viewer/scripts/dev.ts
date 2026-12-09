@@ -1,5 +1,5 @@
 // Local viewer with in-memory R2 and SQLite standing in for D1.
-//   pnpm --filter @screenproof/viewer dev -- --from <.pr-artifact folder> [--port 8787]
+//   pnpm --filter @screenpin/viewer dev -- --from <.pr-artifact folder> [--port 8787]
 // Uploads the folder through the real upload API, then prints the viewer link. GitHub comments are logged.
 import fs from 'node:fs';
 import http from 'node:http';

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type ComponentStates, STATE_LABELS, UI_STATES, generateStates } from '@screenproof/core';
+import { type ComponentStates, STATE_LABELS, UI_STATES, generateStates } from '@screenpin/core';
 import type { ProjectContext } from './project';
 import { SHIM_FILES } from './shims';
 
@@ -69,7 +69,7 @@ export function placeholderEnv(key: string): string {
   if (/PORT$/.test(key)) return '8080';
   if (/(URL|URI|ORIGIN|HOST|ENDPOINT)$/.test(key)) return 'http://localhost:3000';
   if (/EMAIL/.test(key)) return 'user@example.com';
-  return 'screenproof-placeholder';
+  return 'screenpin-placeholder';
 }
 
 export function statesFile(component: string, states: ComponentStates): HarnessStatesFile {
@@ -87,7 +87,7 @@ const ENV = `const g: any = globalThis;
 // Env validators such as t3-env throw at import time when NEXT_PUBLIC_* values are missing, which would
 // blank every component that reaches them. Public variables get a harmless placeholder, secrets stay unset.
 const placeholder = (k: string) =>
-  /(URL|URI|ORIGIN|HOST)$/i.test(k) ? 'http://localhost:3000' : /EMAIL/i.test(k) ? 'user@example.com' : 'screenproof-placeholder';
+  /(URL|URI|ORIGIN|HOST)$/i.test(k) ? 'http://localhost:3000' : /EMAIL/i.test(k) ? 'user@example.com' : 'screenpin-placeholder';
 const baseEnv: Record<string, string> = { NODE_ENV: 'production', SKIP_ENV_VALIDATION: '1', ...__SP_CONFIG_ENV__ };
 const env = new Proxy(baseEnv, {
   get: (t, k) =>
@@ -146,7 +146,7 @@ const TOOLBAR = `type Item = { state: string; label: string; effective: boolean;
 
 export function mountToolbar(component: string, items: Item[], onPick: (s: string) => void) {
   const host = document.createElement('div');
-  host.setAttribute('data-screenproof-toolbar', '');
+  host.setAttribute('data-screenpin-toolbar', '');
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = \`<style>
@@ -330,7 +330,7 @@ const NONCE = params.get('nonce') ?? '';
 const asked = params.get('state') ?? hashParams.get('state') ?? 'default';
 const INITIAL = ORDER.includes(asked) ? asked : 'default';
 const embedded = window.parent !== window;
-const send = (msg: any) => { try { if (embedded) window.parent.postMessage({ source: 'screenproof', nonce: NONCE, ...msg }, '*'); } catch {} };
+const send = (msg: any) => { try { if (embedded) window.parent.postMessage({ source: 'screenpin', nonce: NONCE, ...msg }, '*'); } catch {} };
 w.__ARTIFACT__ = { status: 'mounting', state: INITIAL };
 
 class Boundary extends React.Component<{ state: string; children: any }, { err: any }> {
@@ -412,7 +412,7 @@ if (typeof Comp !== 'function' && typeof Comp !== 'object') {
     path.join(dir, 'index.html'),
     `<!DOCTYPE html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(target.displayName)} · Screenproof</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(target.displayName)} · Screenpin</title></head>
 <body><div id="root"></div><script type="module" src="./main.tsx"></script></body>
 </html>
 `,

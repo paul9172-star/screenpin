@@ -1,15 +1,15 @@
-name: Screenproof
+name: Screenpin
 description: PR에서 바뀐 화면 컴포넌트를 상태 5가지로 렌더하고, PR에 리뷰 코멘트와 뷰어 링크를 남깁니다.
-author: Screenproof
+author: Screenpin
 branding:
   icon: eye
   color: green
 
 # Use after checkout (fetch-depth: 0) and installing the project's dependencies:
-#   - uses: paul9172-star/screenproof@main
+#   - uses: paul9172-star/screenpin@main
 #     with:
-#       viewer-url: ${{ vars.SCREENPROOF_VIEWER_URL }}
-#       upload-token: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
+#       viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
+#       upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
 # Needs `permissions: pull-requests: write` for the comment. Runs only on pull_request events.
 inputs:
   root:
@@ -37,33 +37,33 @@ runs:
     - name: Not a pull request
       if: "!startsWith(github.event_name, 'pull_request')"
       shell: bash
-      run: echo "::warning::Screenproof는 pull_request 이벤트에서만 동작합니다 (지금 ${{ github.event_name }})"
+      run: echo "::warning::Screenpin는 pull_request 이벤트에서만 동작합니다 (지금 ${{ github.event_name }})"
 
     # The action's own checkout lives outside the project, so the project's tsconfig globs never see it.
-    - name: Install Screenproof
+    - name: Install Screenpin
       if: startsWith(github.event_name, 'pull_request')
       shell: bash
       working-directory: ${{ github.action_path }}
       run: |
         corepack enable
         pnpm install --frozen-lockfile --ignore-scripts
-        pnpm --filter @screenproof/cli build
+        pnpm --filter screenpin build
 
     - name: Restore bundle cache
       if: startsWith(github.event_name, 'pull_request') && inputs.cache == 'true'
       uses: actions/cache@v4
       with:
-        path: ${{ inputs.root }}/.screenproof-cache
-        key: screenproof-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-        restore-keys: screenproof-${{ github.event.pull_request.number }}-
+        path: ${{ inputs.root }}/.screenpin-cache
+        key: screenpin-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+        restore-keys: screenpin-${{ github.event.pull_request.number }}-
 
     - name: Render changed screens and comment
       if: startsWith(github.event_name, 'pull_request')
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
-        SCREENPROOF_VIEWER_URL: ${{ inputs.viewer-url }}
-        SCREENPROOF_UPLOAD_TOKEN: ${{ inputs.upload-token }}
+        SCREENPIN_VIEWER_URL: ${{ inputs.viewer-url }}
+        SCREENPIN_UPLOAD_TOKEN: ${{ inputs.upload-token }}
         SP_ROOT: ${{ inputs.root }}
         SP_BASE: ${{ github.event.pull_request.base.sha }}
         SP_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -71,14 +71,14 @@ runs:
         SP_CACHE: ${{ inputs.cache }}
       run: |
         args=(run --root "$SP_ROOT" --base "$SP_BASE" --head "$SP_HEAD" --pr "$SP_PR" --comment)
-        if [ "$SP_CACHE" = "true" ]; then args+=(--cache-dir "$SP_ROOT/.screenproof-cache"); fi
-        node "$GITHUB_ACTION_PATH/cli/bin/screenproof.mjs" "${args[@]}"
+        if [ "$SP_CACHE" = "true" ]; then args+=(--cache-dir "$SP_ROOT/.screenpin-cache"); fi
+        node "$GITHUB_ACTION_PATH/cli/bin/screenpin.mjs" "${args[@]}"
 
     - name: Keep artifacts (7 days)
       if: always() && startsWith(github.event_name, 'pull_request') && inputs.keep-artifacts == 'true'
       uses: actions/upload-artifact@v4
       with:
-        name: screenproof-artifacts
+        name: screenpin-artifacts
         path: ${{ inputs.root }}/.pr-artifact/
         include-hidden-files: true
         retention-days: 7

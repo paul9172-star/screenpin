@@ -50,7 +50,7 @@ export type CommentInput = {
   renderNote?: { checked: boolean; text: string };
   /** hosted viewer link for the whole run */
   viewerUrl?: string;
-  /** the project's screenproof.config file, when it has one */
+  /** the project's screenpin.config file, when it has one */
   configFile?: string;
   version: string;
   issuesUrl?: string;
@@ -94,11 +94,11 @@ function stateCell(states?: { state: string; effective: boolean }[]): string {
 
 export function renderNoUiComment(repo: string, pr: number, headSha: string, version: string): string {
   return `${marker(repo, pr)}
-## 🖼️ Screenproof · 화면 변경 없음
+## 🖼️ Screenpin · 화면 변경 없음
 
 \`${headSha.slice(0, 7)}\` 기준으로 이 PR에는 화면 코드(.tsx/.jsx) 변경이 없어요.
 
-<sub>@screenproof/cli ${version} · MIT</sub>
+<sub>screenpin ${version} · MIT</sub>
 `;
 }
 
@@ -123,7 +123,7 @@ export function renderComment(c: CommentInput): string {
 
   const parts = [
     marker(c.repo, c.pr),
-    `## 🖼️ Screenproof · 화면 ${c.components.length}개 변경됨`,
+    `## 🖼️ Screenpin · 화면 ${c.components.length}개 변경됨`,
     '',
     ref,
     '',
@@ -146,7 +146,7 @@ export function renderComment(c: CommentInput): string {
       '',
       c.configFile
         ? `> 🧩 ${what}: \`${esc(c.configFile)}\`의 설정으로도 해결되지 않았어요. ${how} 지정했는지 확인해 주세요.`
-        : `> 🧩 ${what}: 프로젝트 루트에 \`screenproof.config.ts\`를 두고 ${how} 지정하면 함께 그릴 수 있어요.`,
+        : `> 🧩 ${what}: 프로젝트 루트에 \`screenpin.config.ts\`를 두고 ${how} 지정하면 함께 그릴 수 있어요.`,
     );
   }
   if (c.viewerUrl)
@@ -192,11 +192,7 @@ export function renderComment(c: CommentInput): string {
   for (const x of c.components.filter((y) => y.status === 'fallback'))
     details.push(`- 격리 실패: \`${esc(x.name)}\` — ${esc(x.reason ?? '')}`);
   parts.push('', '<details><summary>실행 정보</summary>', '', ...details, '', '</details>');
-  parts.push(
-    '',
-    `<sub>@screenproof/cli ${c.version} · MIT${c.issuesUrl ? ` · [문제 신고](${c.issuesUrl})` : ''}</sub>`,
-    '',
-  );
+  parts.push('', `<sub>screenpin ${c.version} · MIT${c.issuesUrl ? ` · [문제 신고](${c.issuesUrl})` : ''}</sub>`, '');
 
   let body = parts.join('\n');
   if (body.length > COMMENT_LIMIT) {

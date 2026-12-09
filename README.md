@@ -1,4 +1,4 @@
-# Screenproof
+# Screenpin
 
 PR이 열리면 **바뀐 화면 컴포넌트만** 떼어 상태 5가지(기본·로딩·빈값·에러·긴 글)로 렌더하고, PR에 리뷰 코멘트와 뷰어 링크를 남기는 GitHub 봇입니다.
 **Storybook 스토리를 쓰지 않아도** 동작하고, 기획자·디자이너는 로그인 없이 링크로 화면을 보고 핀 코멘트를 남길 수 있습니다.
@@ -14,8 +14,8 @@ PR이 열리면 **바뀐 화면 컴포넌트만** 떼어 상태 5가지(기본·
 레포에 붙이는 데 필요한 건 워크플로 파일 하나입니다. 대상 레포 폴더에서:
 
 ```bash
-npx @screenproof/cli init                 # 워크플로와 설정 초안을 그 레포에 맞춰 만듭니다
-npx @screenproof/cli init --root apps/web # 모노레포면 앱 폴더를 지정
+npx screenpin init                 # 워크플로와 설정 초안을 그 레포에 맞춰 만듭니다
+npx screenpin init --root apps/web # 모노레포면 앱 폴더를 지정
 ```
 
 만들어지는 워크플로의 핵심은 이렇습니다.
@@ -26,10 +26,10 @@ npx @screenproof/cli init --root apps/web # 모노레포면 앱 폴더를 지정
 - uses: actions/setup-node@v4
   with: { node-version: 22, cache: npm }
 - run: npm ci --ignore-scripts
-- uses: paul9172-star/screenproof@main
+- uses: paul9172-star/screenpin@main
   with:
-    viewer-url: ${{ vars.SCREENPROOF_VIEWER_URL }}
-    upload-token: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
+    viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
+    upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
 ```
 
 뷰어 없이도 동작합니다. 그 경우 코멘트에는 뷰어 링크 대신 결과 zip 링크가 달립니다.
@@ -49,13 +49,13 @@ npx @screenproof/cli init --root apps/web # 모노레포면 앱 폴더를 지정
 ## 로컬에서 실행
 
 ```bash
-npx @screenproof/cli doctor                              # 실행 환경 점검
-npx @screenproof/cli run --base origin/main --dry-run    # PR 코멘트 대신 파일로 저장
+npx screenpin doctor                              # 실행 환경 점검
+npx screenpin run --base origin/main --dry-run    # PR 코멘트 대신 파일로 저장
 ```
 
 결과는 `.pr-artifact/`에 생깁니다. `components/<id>/index.html`을 브라우저로 열면 아래쪽 툴바(키보드 1~5)로 상태를 바꿔 볼 수 있습니다.
 
-## 설정 파일 (`screenproof.config.ts`)
+## 설정 파일 (`screenpin.config.ts`)
 
 자동 감지로 안 되는 것만 적습니다. 모든 항목은 선택이고, `init`이 감지 결과를 주석으로 적은 초안을 만들어 줍니다.
 Storybook의 `preview.tsx` 데코레이터와 같은 역할입니다.
@@ -63,20 +63,20 @@ Storybook의 `preview.tsx` 데코레이터와 같은 역할입니다.
 ```ts
 export default {
   // 모든 컴포넌트를 감쌀 컴포넌트. props가 필요한 앱 Provider(로그인 세션, 데이터 클라이언트)를 옮겨 오면 됩니다
-  decorator: './screenproof/decorator.tsx',
+  decorator: './screenpin/decorator.tsx',
   // 전역 스타일시트 (자동 감지 대신)
   css: './app/globals.css',
   // 환경변수 값 (기본은 안전한 가짜 값, 비밀 값은 넣지 마세요)
   env: { NEXT_PUBLIC_API_URL: 'https://api.example.com' },
   // 모듈 바꿔치기: 데이터를 불러오는 모듈을 가짜로
-  mocks: { '@/lib/api': './screenproof/mocks/api.ts' },
+  mocks: { '@/lib/api': './screenpin/mocks/api.ts' },
   // 검사하지 않을 파일
   exclude: ['src/legacy/**'],
 };
 ```
 
 ```tsx
-// screenproof/decorator.tsx
+// screenpin/decorator.tsx
 export default function Decorator({ children, state }: { children: React.ReactNode; state: string }) {
   return <SessionProvider session={null}>{children}</SessionProvider>;
 }

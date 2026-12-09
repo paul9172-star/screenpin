@@ -121,7 +121,7 @@ describe('renderComment', () => {
     const body = renderComment(base);
     const lines = body.split('\n');
     expect(lines[0]).toBe(marker('o/r', 42));
-    expect(lines[1]).toBe('## 🖼️ Screenproof · 화면 2개 변경됨');
+    expect(lines[1]).toBe('## 🖼️ Screenpin · 화면 2개 변경됨');
     expect(body).toContain('`feat/checkout` → `main` · `4f2c1ab` · 71초 만에 생성');
     expect(body).toContain('🚫 격리 실패 → 폴백');
     expect(body).toContain('❌ 렌더 오류 (에러)');
@@ -179,10 +179,10 @@ describe('renderComment', () => {
     });
     expect(alone).toContain('🧩 단독 렌더 불가 (부모 `CartProvider` 필요)');
     expect(alone).not.toContain('❌');
-    expect(alone).toContain('`screenproof.config.ts`를 두고 `decorator`에');
+    expect(alone).toContain('`screenpin.config.ts`를 두고 `decorator`에');
     const withConfig = renderComment({
       ...base,
-      configFile: 'screenproof.config.ts',
+      configFile: 'screenpin.config.ts',
       components: [
         {
           ...base.components[0]!,
@@ -255,5 +255,16 @@ describe('commentsApi', () => {
     await expect(denied.create('x')).rejects.toSatisfy(
       (e: unknown) => e instanceof GitHubApiError && e.code === 'E_PERMISSION',
     );
+  });
+});
+
+describe('comments from before the rename', () => {
+  it('are still recognised, so the same comment is updated instead of a second one', () => {
+    expect(parseMarker('<!-- screenproof:bot v1 repo=a/b pr=2 -->\nold body')).toEqual({
+      version: 'v1',
+      repo: 'a/b',
+      pr: 2,
+    });
+    expect(marker('a/b', 2)).toContain('screenpin:bot');
   });
 });

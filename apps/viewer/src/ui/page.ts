@@ -11,7 +11,7 @@ export function viewerPage(o: { runId: string; ok: boolean }): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
-<title>Screenproof 뷰어</title>
+<title>Screenpin 뷰어</title>
 <style>${APP_CSS}</style>
 </head>
 <body>

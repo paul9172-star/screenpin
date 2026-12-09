@@ -60,7 +60,7 @@ const GH = 'https://api.github.com';
 const headers = (auth: string) => ({
   authorization: `Bearer ${auth}`,
   accept: 'application/vnd.github+json',
-  'user-agent': 'screenproof-viewer',
+  'user-agent': 'screenpin-viewer',
   'x-github-api-version': '2022-11-28',
 });
 

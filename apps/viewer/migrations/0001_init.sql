@@ -1,4 +1,4 @@
--- Screenproof viewer (D1). Apply: wrangler d1 migrations apply screenproof --remote
+-- Screenpin viewer (D1). Apply: wrangler d1 migrations apply screenproof --remote
 
 CREATE TABLE IF NOT EXISTS runs (
   id          TEXT PRIMARY KEY,           -- random, unguessable

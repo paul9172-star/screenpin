@@ -26,5 +26,5 @@ body:
     id: env
     attributes:
       label: 환경
-      description: "`screenproof doctor` 출력"
+      description: "`screenpin doctor` 출력"
       render: text

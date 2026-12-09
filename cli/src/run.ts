@@ -12,7 +12,7 @@ import {
   renderStates,
   tsconfigPaths,
   writeFallback,
-} from '@screenproof/bundler';
+} from '@screenpin/bundler';
 import {
   type Candidate,
   type Classification,
@@ -28,6 +28,7 @@ import {
   changedFiles,
   changedRanges,
   classify,
+  envValue,
   fetchEndpoints,
   findCandidates,
   findParent,
@@ -45,7 +46,7 @@ import {
   runRules,
   toPosix,
   topLevel,
-} from '@screenproof/core';
+} from '@screenpin/core';
 import {
   type CommentComponent,
   GitHubApiError,
@@ -53,7 +54,7 @@ import {
   renderComment,
   renderNoUiComment,
   upsertComment,
-} from '@screenproof/github';
+} from '@screenpin/github';
 import { Project, type SourceFile, ts } from 'ts-morph';
 import { type CacheMeta, cacheKey, restore, store } from './cache';
 import { uploadRun } from './upload';
@@ -78,7 +79,7 @@ export type RunOptions = {
   /** reuse bundles of components unchanged since the last run (same PR), keyed by content */
   cacheDir?: string;
   previewUrl?: string;
-  /** hosted viewer API (apps/viewer); the upload token comes from SCREENPROOF_UPLOAD_TOKEN */
+  /** hosted viewer API (apps/viewer); the upload token comes from SCREENPIN_UPLOAD_TOKEN */
   upload?: string;
   /** open each bundle in headless Chrome and check every state (default true) */
   render?: boolean;
@@ -117,7 +118,7 @@ export type ManifestComponent = {
 
 export type Manifest = {
   schema_version: '1.0';
-  tool: { name: '@screenproof/cli'; version: string };
+  tool: { name: 'screenpin'; version: string };
   generated_at: string;
   repo_root: string;
   project_root: string;
@@ -203,7 +204,7 @@ async function runInner(o: RunOptions): Promise<number> {
   const headSha = resolveRef(head, repoTop);
   const mb = mergeBase(baseSha, headSha, repoTop);
 
-  log(`▸ @screenproof/cli ${VERSION}`);
+  log(`▸ screenpin ${VERSION}`);
   log(`▸ base ${short(baseSha)} → head ${short(headSha)} (merge-base ${short(mb)})`);
   if (projectRoot !== repoTop) log(`▸ project ${toPosix(path.relative(repoTop, projectRoot))}`);
 
@@ -237,7 +238,7 @@ async function runInner(o: RunOptions): Promise<number> {
     });
   const manifest: Manifest = {
     schema_version: '1.0',
-    tool: { name: '@screenproof/cli', version: VERSION },
+    tool: { name: 'screenpin', version: VERSION },
     generated_at: new Date().toISOString(),
     repo_root: repoTop,
     project_root: projectRoot,
@@ -291,7 +292,7 @@ async function runInner(o: RunOptions): Promise<number> {
   // workDir은 Vite가 대상 프로젝트의 node_modules를 해석할 수 있도록 항상 projectRoot 내부에 위치해야 함
   const workRoot = isInside(outRoot, projectRoot)
     ? path.join(outRoot, '.work')
-    : path.join(projectRoot, `.screenproof-work-${process.pid}`);
+    : path.join(projectRoot, `.screenpin-work-${process.pid}`);
 
   try {
     const built: ManifestComponent[] = [];
@@ -438,7 +439,7 @@ async function runInner(o: RunOptions): Promise<number> {
     }
     const workBase = isInside(outRoot, projectRoot)
       ? path.join(outRoot, '.work')
-      : path.join(projectRoot, `.screenproof-work-${process.pid}`);
+      : path.join(projectRoot, `.screenpin-work-${process.pid}`);
     for (const [k, wrap] of attempts.entries()) {
       const label = wrap.map((w) => (w.exportName === 'default' ? path.basename(w.from) : w.exportName)).join(' › ');
       const workDir = path.join(workBase, `${safeId(x.id)}-wrap${k}`);
@@ -580,7 +581,7 @@ async function runInner(o: RunOptions): Promise<number> {
 
   // hosted viewer: one link per run instead of "download the artifact zip". A failed upload never fails the run.
   let viewerUrl: string | undefined;
-  const uploadToken = process.env.SCREENPROOF_UPLOAD_TOKEN;
+  const uploadToken = envValue('UPLOAD_TOKEN');
   if (o.upload && uploadToken && manifest.components.length) {
     try {
       const up = await uploadRun({
@@ -599,7 +600,7 @@ async function runInner(o: RunOptions): Promise<number> {
     } catch (e) {
       log(`⚠ 뷰어 업로드를 건너뜁니다: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
     }
-  } else if (o.upload && !uploadToken) log('⚠ --upload에는 SCREENPROOF_UPLOAD_TOKEN 환경변수가 필요합니다');
+  } else if (o.upload && !uploadToken) log('⚠ --upload에는 SCREENPIN_UPLOAD_TOKEN 환경변수가 필요합니다');
 
   if (o.comment || o.dryRun) {
     const runUrl =
@@ -680,7 +681,7 @@ async function runInner(o: RunOptions): Promise<number> {
         };
       }),
       version: VERSION,
-      issuesUrl: 'https://github.com/paul9172-star/screenproof/issues',
+      issuesUrl: 'https://github.com/paul9172-star/screenpin/issues',
     });
     fs.writeFileSync(path.join(outRoot, 'comment.md'), body);
     if (o.dryRun)

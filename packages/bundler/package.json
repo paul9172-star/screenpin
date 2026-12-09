@@ -1,5 +1,5 @@
 {
-  "name": "@screenproof/bundler",
+  "name": "@screenpin/bundler",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -12,7 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@screenproof/core": "workspace:*",
+    "@screenpin/core": "workspace:*",
     "@vitejs/plugin-react": "4.3.4",
     "playwright-core": "1.65.1",
     "vite": "5.4.11",

@@ -1,6 +1,6 @@
 import { getCart } from '@/app/actions';
 
-// Imports a server action, so it cannot render in isolation: Screenproof shows a fallback card.
+// Imports a server action, so it cannot render in isolation: Screenpin shows a fallback card.
 export async function EmptyCart() {
   const items = await getCart();
   if (items.length) return null;

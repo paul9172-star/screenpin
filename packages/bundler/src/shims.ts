@@ -1,4 +1,4 @@
-import { isServerActionFile } from '@screenproof/core';
+import { isServerActionFile } from '@screenpin/core';
 /**
  * Stand-ins for Next.js modules that need the framework runtime.
  * Written into each harness folder (inside the user's project) so their `react` import

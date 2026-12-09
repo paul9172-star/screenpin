@@ -228,3 +228,16 @@ describe('generateStates with API endpoints', () => {
     expect(s.coverage.find((c) => c.state === 'empty')?.effective).toBe(true);
   });
 });
+
+describe('envValue', () => {
+  it('reads SCREENPIN_ first and the pre-rename SCREENPROOF_ name as a fallback', async () => {
+    const { envValue } = await import('../src');
+    process.env.SCREENPIN_T = '';
+    process.env.SCREENPROOF_T = 'old';
+    expect(envValue('T')).toBe('old');
+    process.env.SCREENPIN_T = 'new';
+    expect(envValue('T')).toBe('new');
+    process.env.SCREENPIN_T = '';
+    process.env.SCREENPROOF_T = '';
+  });
+});
