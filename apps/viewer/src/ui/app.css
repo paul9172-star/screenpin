@@ -88,6 +88,21 @@ textarea {
   color: var(--muted);
   font-size: 13px;
   font-family: var(--f-mono);
+  /* long owner/repo names shrink first so the action buttons stay on one line */
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 1100px) {
+  .bar {
+    flex-wrap: nowrap;
+  }
+  .bar .btn,
+  .bar .seg {
+    flex-shrink: 0;
+  }
 }
 .seg {
   display: inline-flex;
@@ -426,4 +441,65 @@ dd {
   .panel {
     display: none;
   }
+}
+
+/* guest link manager */
+dialog.share {
+  width: min(520px, 92vw);
+  border: 1px solid var(--line, #d4d4d8);
+  border-radius: 12px;
+  padding: 20px;
+}
+dialog.share::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+dialog.share h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+dialog.share .hint {
+  margin: 0 0 12px;
+  color: #6b7280;
+  font-size: 13px;
+}
+dialog.share .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+dialog.share .row.end {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+dialog.share input {
+  flex: 1;
+  min-width: 0;
+}
+dialog.share .links {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+}
+dialog.share .links li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid #eee;
+  font-size: 13px;
+}
+dialog.share .links .who {
+  flex: 1;
+  font-weight: 600;
+}
+dialog.share .links .when {
+  color: #6b7280;
+}
+dialog.share .links li.off {
+  opacity: 0.5;
+}
+dialog.share .links li.empty {
+  color: #6b7280;
 }

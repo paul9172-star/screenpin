@@ -1,5 +1,6 @@
 import type { Env } from './env';
 import { pinCommentBody, postPrComment, verdictCommentBody } from './github';
+import { LIMITS, type Limit, clientOf, deleteRun, hit } from './limits';
 import { type Scope, type TokenClaims, inSeconds, safeEqual, signToken, verifyToken } from './token';
 import { viewerPage } from './ui/page';
 
@@ -13,8 +14,13 @@ import { viewerPage } from './ui/page';
  *   GET  /a/:id/<path>?t=                file           artifact, sandboxed by CSP (opaque origin)
  *   GET  /api/runs/:id/pins?t=           member|guest
  *   POST /api/runs/:id/pins?t=           member|guest   → also posted to the PR when GITHUB_TOKEN is set
- *   POST /api/runs/:id/guest-links?t=    member         { days?, name? } → { url }
+ *   GET  /api/runs/:id/guest-links?t=    member         → { links }
+ *   POST /api/runs/:id/guest-links?t=    member         { days?, name? } → { id, url, days }
+ *   DELETE /api/runs/:id/guest-links/:g  member         revoke: the link stops working at once
  *   POST /api/runs/:id/verdict?t=        member|guest   { verdict, author, note? } → PR comment
+ *   DELETE /api/runs/:id?t=              member         delete the run and its files now
+ * Cron (wrangler.toml [triggers]): expired runs and abandoned uploads are deleted daily (limits.ts).
+ * Writes are rate limited per run / repo / client (limits.ts) and answer 429 with Retry-After.
  */
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -52,6 +58,16 @@ const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra },
   });
 const fail = (status: number, message: string) => json({ error: message }, status);
+const tooMany = (retry: number) =>
+  json(
+    {
+      error: `요청이 너무 많습니다. ${retry < 120 ? `${retry}초` : `${Math.ceil(retry / 60)}분`} 뒤에 다시 시도해 주세요`,
+    },
+    429,
+    {
+      'retry-after': String(retry),
+    },
+  );
 
 const randomId = (bytes = 16) => {
   const a = crypto.getRandomValues(new Uint8Array(bytes));
@@ -110,24 +126,63 @@ export function createHandler(deps: Deps = {}) {
     const token = url.searchParams.get('t') ?? (h.startsWith('Bearer ') ? h.slice(7) : null);
     const claims = await verifyToken(env.SIGNING_KEY, token, now());
     if (!claims || claims.r !== runId || !allowed.includes(claims.s)) return null;
+    if (claims.s === 'guest') {
+      // a guest link works only while its row exists and is not revoked
+      if (!claims.g || !/^[0-9a-f]{16}$/.test(claims.g)) return null;
+      const row = await env.DB.prepare('SELECT revoked_at, expires_at FROM guest_links WHERE id = ? AND run_id = ?')
+        .bind(claims.g, runId)
+        .first<{ revoked_at: number | null; expires_at: number }>();
+      if (!row || row.revoked_at || row.expires_at < now()) return null;
+    }
     return claims;
   };
 
-  const viewLink = async (
+  /** Counts a write; a Response (429) when over the limit. */
+  const limited = async (env: Env, key: string, limit: Limit) => {
+    const retry = await hit(env.DB, key, limit, now());
+    return retry ? tooMany(retry) : null;
+  };
+
+  const memberLink = async (env: Env, req: Request, runId: string, days: number) => {
+    const t = await signToken(env.SIGNING_KEY, { r: runId, s: 'member', e: inSeconds(days * 86400, now()) });
+    return `${origin(env, req)}/r/${runId}?t=${encodeURIComponent(t)}`;
+  };
+
+  /** A new revocable guest link (invite), or the run's shared link for PR comments (kind 'pr', reused). */
+  const guestLink = async (
     env: Env,
     req: Request,
     runId: string,
-    scope: 'member' | 'guest',
     days: number,
-    name?: string,
+    opts: { name?: string; kind?: 'invite' | 'pr' } = {},
   ) => {
+    const kind = opts.kind ?? 'invite';
+    let id: string | null = null;
+    let expiresAt = now() + days * 86400_000;
+    if (kind === 'pr') {
+      const row = await env.DB.prepare(
+        "SELECT id, expires_at FROM guest_links WHERE run_id = ? AND kind = 'pr' AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+      )
+        .bind(runId, now())
+        .first<{ id: string; expires_at: number }>();
+      if (row) ({ id, expires_at: expiresAt } = row);
+    }
+    if (!id) {
+      id = randomId(8);
+      await env.DB.prepare(
+        'INSERT INTO guest_links (id, run_id, name, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+        .bind(id, runId, kind === 'pr' ? '(PR 댓글)' : (opts.name ?? null), kind, now(), expiresAt)
+        .run();
+    }
     const t = await signToken(env.SIGNING_KEY, {
       r: runId,
-      s: scope,
-      e: inSeconds(days * 86400, now()),
-      ...(name ? { n: name } : {}),
+      s: 'guest',
+      e: Math.floor(expiresAt / 1000),
+      g: id,
+      ...(opts.name ? { n: opts.name } : {}),
     });
-    return `${origin(env, req)}/r/${runId}?t=${encodeURIComponent(t)}`;
+    return { id, url: `${origin(env, req)}/r/${runId}?t=${encodeURIComponent(t)}`, expiresAt };
   };
 
   return async function handle(req: Request, env: Env): Promise<Response> {
@@ -148,6 +203,8 @@ export function createHandler(deps: Deps = {}) {
           .map((s) => s.trim())
           .filter(Boolean);
         if (allowed.length && !allowed.includes(body.repo)) return fail(403, '허용되지 않은 레포입니다');
+        const over = await limited(env, `run:${body.repo}`, LIMITS.runHour);
+        if (over) return over;
         const id = randomId();
         const t = now();
         await env.DB.prepare(
@@ -168,6 +225,8 @@ export function createHandler(deps: Deps = {}) {
           if (!run || run.status !== 'uploading') return fail(404, '업로드 중인 실행이 아닙니다');
           const path = safeArtifactPath(rest.slice(1).join('/'));
           if (!path) return fail(400, 'components/ 아래 경로만 올릴 수 있습니다');
+          const over = await limited(env, `files:${runId}`, LIMITS.filesPerRun);
+          if (over) return fail(413, `한 실행에 올릴 수 있는 파일은 ${LIMITS.filesPerRun.max}개까지입니다`);
           const size = Number(req.headers.get('content-length') ?? 0);
           if (size > MAX_FILE_BYTES) return fail(413, '파일이 너무 큽니다 (25MB 제한)');
           const data = await req.arrayBuffer();
@@ -194,7 +253,7 @@ export function createHandler(deps: Deps = {}) {
             httpMetadata: { contentType: CONTENT_TYPES.json },
           });
           await env.DB.prepare("UPDATE runs SET status = 'ready' WHERE id = ?").bind(runId).run();
-          return json({ viewerUrl: await viewLink(env, req, runId, 'member', ttlDays(env)) });
+          return json({ viewerUrl: await memberLink(env, req, runId, ttlDays(env)) });
         }
 
         // ---- viewer API ----
@@ -248,6 +307,10 @@ export function createHandler(deps: Deps = {}) {
             return fail(400, '핀 위치(0~100%), 상태, 뷰포트, 컴포넌트가 필요합니다');
           if (!body || body.length > 4000) return fail(400, '코멘트는 1~4000자로 입력해 주세요');
           if (!author || author.length > 60) return fail(400, '이름을 입력해 주세요 (60자 이내)');
+          const over =
+            (await limited(env, `pin:${runId}:${clientOf(req)}`, LIMITS.pinMinute)) ??
+            (await limited(env, `pinday:${runId}`, LIMITS.pinDay));
+          if (over) return over;
           const id = randomId(8);
           const kind = claims.s === 'member' ? 'member' : 'guest';
           await env.DB.prepare(
@@ -258,7 +321,7 @@ export function createHandler(deps: Deps = {}) {
           let sync: 'local' | 'synced' | 'failed' = 'local';
           if (env.GITHUB_TOKEN) {
             try {
-              const link = `${await viewLink(env, req, runId, 'guest', ttlDays(env))}#c=${encodeURIComponent(component)}&s=${state}&pin=${id}`;
+              const link = `${(await guestLink(env, req, runId, ttlDays(env), { kind: 'pr' })).url}#c=${encodeURIComponent(component)}&s=${state}&pin=${id}`;
               const commentId = await postPrComment(
                 env.GITHUB_TOKEN,
                 run.repo,
@@ -294,12 +357,40 @@ export function createHandler(deps: Deps = {}) {
           );
         }
 
-        if (rest[0] === 'guest-links' && method === 'POST') {
-          if (claims.s !== 'member') return fail(403, '게스트는 초대 링크를 만들 수 없습니다');
-          const b = (await req.json().catch(() => ({}))) as { days?: number; name?: string };
-          const days = Math.min(Math.max(Math.round(Number(b.days) || 7), 1), 30);
-          const name = b.name ? String(b.name).trim().slice(0, 60) : undefined;
-          return json({ url: await viewLink(env, req, runId, 'guest', days, name), days });
+        if (rest[0] === 'guest-links') {
+          if (claims.s !== 'member') return fail(403, '게스트는 초대 링크를 관리할 수 없습니다');
+          if (method === 'GET' && rest.length === 1) {
+            const { results } = await env.DB.prepare(
+              'SELECT id, name, kind, created_at, expires_at, revoked_at FROM guest_links WHERE run_id = ? ORDER BY created_at DESC',
+            )
+              .bind(runId)
+              .all();
+            return json({ links: results });
+          }
+          if (method === 'POST' && rest.length === 1) {
+            const over = await limited(env, `invite:${runId}`, LIMITS.inviteHour);
+            if (over) return over;
+            const b = (await req.json().catch(() => ({}))) as { days?: number; name?: string };
+            const days = Math.min(Math.max(Math.round(Number(b.days) || 7), 1), 30);
+            const name = b.name ? String(b.name).trim().slice(0, 60) || undefined : undefined;
+            const link = await guestLink(env, req, runId, days, { name });
+            return json({ id: link.id, url: link.url, days }, 201);
+          }
+          if (method === 'DELETE' && rest.length === 2) {
+            const res = await env.DB.prepare(
+              'UPDATE guest_links SET revoked_at = ? WHERE id = ? AND run_id = ? AND revoked_at IS NULL RETURNING id',
+            )
+              .bind(now(), rest[1], runId)
+              .first<{ id: string }>();
+            if (!res) return fail(404, '취소할 링크를 찾지 못했습니다');
+            return json({ ok: true });
+          }
+        }
+
+        if (method === 'DELETE' && rest.length === 0) {
+          if (claims.s !== 'member') return fail(403, '게스트는 실행을 지울 수 없습니다');
+          const files = await deleteRun(env, runId);
+          return json({ ok: true, files });
         }
 
         if (rest[0] === 'verdict' && method === 'POST') {
@@ -308,10 +399,12 @@ export function createHandler(deps: Deps = {}) {
           const author = String(b?.author ?? claims.n ?? '').trim();
           if (!verdict || !author) return fail(400, 'verdict(approve|changes)와 이름이 필요합니다');
           if (!env.GITHUB_TOKEN) return fail(409, 'GitHub 연동이 설정되지 않았습니다 (GITHUB_TOKEN)');
+          const over = await limited(env, `verdict:${runId}`, LIMITS.verdictHour);
+          if (over) return over;
           const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM pins WHERE run_id = ?')
             .bind(runId)
             .first<{ n: number }>();
-          const link = await viewLink(env, req, runId, 'guest', ttlDays(env));
+          const link = (await guestLink(env, req, runId, ttlDays(env), { kind: 'pr' })).url;
           const kind = claims.s === 'member' ? 'member' : 'guest';
           await postPrComment(
             env.GITHUB_TOKEN,
@@ -374,6 +467,3 @@ export function createHandler(deps: Deps = {}) {
     }
   };
 }
-
-const handler = createHandler();
-export default { fetch: (req: Request, env: Env) => handler(req, env) };

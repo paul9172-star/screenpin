@@ -66,7 +66,12 @@ class Stmt implements SqlStatement {
 export function sqliteD1(): SqlDatabase {
   if (!sqlite) throw new Error('node:sqlite is not available (Node 22.5+)');
   const db = new sqlite.DatabaseSync(':memory:');
-  db.exec(fs.readFileSync(fileURLToPath(new URL('../migrations/0001_init.sql', import.meta.url)), 'utf8'));
+  const dir = fileURLToPath(new URL('../migrations/', import.meta.url));
+  for (const f of fs
+    .readdirSync(dir)
+    .filter((n) => n.endsWith('.sql'))
+    .sort())
+    db.exec(fs.readFileSync(`${dir}/${f}`, 'utf8'));
   return { prepare: (sql: string) => new Stmt(db, sql) };
 }
 

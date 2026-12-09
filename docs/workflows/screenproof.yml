@@ -1,0 +1,96 @@
+# Screenproof for your own repository. Copy to .github/workflows/screenproof.yml on the default branch.
+# Set up first (docs/DEPLOY.md §5):
+#   Secret   SCREENPROOF_UPLOAD_TOKEN   upload token of the hosted viewer
+#   Variable SCREENPROOF_VIEWER_URL     viewer address, no trailing slash
+#   Secret   SCREENPROOF_REPO_TOKEN     only while the screenproof repo is private: fine-grained token,
+#                                       that one repo, Contents: Read-only
+# Edit the three places marked ✏️ for another project (paths, Node version, install command).
+name: Screenproof
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    # ✏️ folders with screens; PRs that touch nothing here skip the job (saves Actions minutes)
+    paths:
+      - "app/**"
+      - "src/**"
+      - "design-system/**"
+      - "screenproof.config.*"
+
+concurrency:
+  group: screenproof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write # the summary comment on the PR
+
+jobs:
+  screenproof:
+    # drafts are skipped; mark the PR "Ready for review" to run it
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # base…head diff
+
+      - name: Checkout Screenproof
+        uses: actions/checkout@v4
+        with:
+          repository: paul9172-star/screenproof
+          ref: main
+          path: .screenproof-tool
+          token: ${{ secrets.SCREENPROOF_REPO_TOKEN || github.token }}
+          persist-credentials: false
+      # keep the tool out of the project tree (its tsconfig globs would see it)
+      - name: Move Screenproof outside the project
+        run: mv .screenproof-tool "$RUNNER_TEMP/screenproof"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # ✏️ your project's Node version
+          cache: npm
+
+      - name: Install project (no lifecycle scripts)
+        run: npm ci --ignore-scripts # ✏️ pnpm install --frozen-lockfile --ignore-scripts, yarn install --immutable …
+
+      - name: Install and build Screenproof
+        working-directory: ${{ runner.temp }}/screenproof
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @screenproof/cli build
+
+      # reuse bundles of components unchanged since the last push to this PR
+      - name: Restore bundle cache
+        uses: actions/cache@v4
+        with:
+          path: .screenproof-cache
+          key: screenproof-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          restore-keys: screenproof-${{ github.event.pull_request.number }}-
+
+      - name: Generate artifacts and comment
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SCREENPROOF_VIEWER_URL: ${{ vars.SCREENPROOF_VIEWER_URL }}
+          SCREENPROOF_UPLOAD_TOKEN: ${{ secrets.SCREENPROOF_UPLOAD_TOKEN }}
+        run: |
+          node "$RUNNER_TEMP/screenproof/cli/bin/screenproof.mjs" run \
+            --root . \
+            --base "${{ github.event.pull_request.base.sha }}" \
+            --head "${{ github.event.pull_request.head.sha }}" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --cache-dir .screenproof-cache \
+            --comment
+
+      - name: Keep artifacts (7 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenproof-artifacts
+          path: .pr-artifact/
+          include-hidden-files: true
+          retention-days: 7

@@ -55,10 +55,10 @@ function hintFor(key: string, type: 'string' | 'number', schema: JsonSchema, i =
     if (/currency/.test(k)) return { value: 'USD', long: 'USD' };
     if (/locale/.test(k)) return { value: 'ko-KR', long: 'ko-KR' };
     // Intl options throw RangeError on free text ("Invalid numberingSystem")
-    if (k === 'numberingsystem') return { value: 'latn' };
-    if (k === 'calendar') return { value: 'gregory' };
-    if (k === 'timezone') return { value: 'Asia/Seoul' };
-    if (k === 'unit') return { value: 'percent' };
+    if (k === 'numberingsystem') return { value: 'latn', long: 'latn' };
+    if (k === 'calendar') return { value: 'gregory', long: 'gregory' };
+    if (k === 'timezone') return { value: 'Asia/Seoul', long: 'Asia/Seoul' };
+    if (k === 'unit') return { value: 'percent', long: 'percent' };
     if (/email/.test(k))
       return {
         value: 'minsu.kim@example.com',
