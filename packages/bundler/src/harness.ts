@@ -22,6 +22,8 @@ export type HarnessStatesFile = {
   labels: Record<string, string>;
   fixtures: Record<string, { props: Record<string, unknown>; fetch: 'pending' | 'reject' | 'empty' }>;
   coverage: { state: string; effective: boolean; reason: string }[];
+  /** the component's own GET requests answered from their declared response types (core fetchEndpoints) */
+  fetchMocks?: { prefix: string; responses: Record<string, unknown> }[];
 };
 
 /**
@@ -77,6 +79,7 @@ export function statesFile(component: string, states: ComponentStates): HarnessS
     labels: { ...STATE_LABELS },
     fixtures: states.fixtures,
     coverage: states.coverage,
+    ...(states.fetchMocks?.length ? { fetchMocks: states.fetchMocks } : {}),
   };
 }
 
@@ -107,8 +110,27 @@ g.global = g.global || g;
 // An artifact never reaches the network (CSP connect-src 'none'). Each state decides how requests end:
 // pending keeps data hooks loading, reject drives their error branch, empty answers with [].
 g.__SP_FETCH__ = 'pending';
-g.fetch = () => {
+g.__SP_FETCH_MOCKS__ = [];
+const spJson = (body: unknown) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
+g.fetch = (input: any, init?: any) => {
   const mode = g.__SP_FETCH__;
+  // endpoints whose response type the component declares: answer with that state's mock data
+  let path = '';
+  try {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : String(input?.url ?? '');
+    const u = new URL(raw, 'http://sp.local');
+    path = (u.host === 'sp.local' ? '' : u.origin) + u.pathname;
+  } catch {}
+  const method = String(init?.method ?? input?.method ?? 'GET').toUpperCase();
+  // exact path first, then the longest prefix (/api/jobs/<id> was recorded as /api/jobs)
+  const hit = path
+    ? (g.__SP_FETCH_MOCKS__ as any[])
+        .filter((m) => path === m.prefix || path.startsWith(m.prefix + '/'))
+        .sort((a, b) => Number(path === b.prefix) - Number(path === a.prefix) || b.prefix.length - a.prefix.length)[0]
+    : undefined;
+  if (hit && method !== 'GET' && mode !== 'reject') return spJson({ ok: true });
+  if (hit && mode !== 'reject' && hit.responses[g.__SP_STATE__] !== undefined) return spJson(hit.responses[g.__SP_STATE__]);
   if (mode === 'reject') return Promise.reject(new TypeError('Failed to fetch'));
   if (mode === 'empty') return Promise.resolve(new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }));
   return new Promise(() => {});
@@ -341,6 +363,8 @@ if (!embedded && params.get('toolbar') !== '0') {
 function Harness() {
   const [state, setState] = React.useState(INITIAL);
   w.__SP_FETCH__ = FIXTURES[state]!.fetch; // set before children render and start requests
+  w.__SP_STATE__ = state;
+  w.__SP_FETCH_MOCKS__ = (RAW as any).fetchMocks ?? [];
   pick = (s) => { if (ORDER.includes(s)) setState(s); };
   React.useEffect(() => {
     document.documentElement.dataset.spState = state;

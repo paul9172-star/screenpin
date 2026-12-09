@@ -37,7 +37,18 @@ npx wrangler d1 create screenproof
 npx wrangler d1 migrations apply screenproof --remote
 ```
 
-## 3. 비밀 값 넣기
+## 3. 배포
+
+```bash
+npx wrangler deploy
+```
+
+마지막에 나오는 주소(예: `https://screenproof-viewer.<계정>.workers.dev`)를 복사합니다. 주소 끝에 `/healthz`를 붙여 열었을 때 `ok`가 나오면 성공입니다.
+출력에 `schedule: 17 18 * * *`가 보이면 매일 새벽 정리 작업(아래 "운영")도 등록된 것입니다.
+
+비밀 값은 다음 단계에서 넣습니다. 아직 없는 Worker에 비밀 값을 먼저 넣으면 "새로 만들까요?"라는 질문이 끼어들어 값이 꼬일 수 있어서, 배포를 먼저 합니다.
+
+## 4. 비밀 값 넣기
 
 ```bash
 openssl rand -hex 32 | npx wrangler secret put SIGNING_KEY
@@ -50,8 +61,7 @@ npx wrangler secret put UPLOAD_TOKEN < upload-token.txt
 업로드를 허용할 레포를 정합니다. 쉼표로 여러 개를 적을 수 있습니다. 비공개 레포 이름이 코드에 남지 않도록 파일이 아니라 비밀 값으로 넣습니다.
 
 ```bash
-npx wrangler secret put ALLOWED_REPOS
-# 입력 예: 내계정/내레포,내계정/screenproof
+printf '내계정/내레포,내계정/screenproof' | npx wrangler secret put ALLOWED_REPOS
 ```
 
 핀 코멘트·승인 의사를 PR 댓글로도 남기려면 (선택) 댓글을 쓸 GitHub 토큰을 넣습니다.
@@ -62,14 +72,7 @@ fine-grained 토큰을 만들고 **Repository access는 댓글을 달 레포만*
 npx wrangler secret put GITHUB_TOKEN
 ```
 
-## 4. 배포
-
-```bash
-npx wrangler deploy
-```
-
-마지막에 나오는 주소(예: `https://screenproof-viewer.<계정>.workers.dev`)를 복사합니다. 주소 끝에 `/healthz`를 붙여 열었을 때 `ok`가 나오면 성공입니다.
-출력에 `schedule: 17 18 * * *`가 보이면 매일 새벽 정리 작업(아래 "운영")도 등록된 것입니다.
+다 넣은 뒤 `npx wrangler secret list`로 확인하고, `/healthz`가 여전히 `ok`인지 봅니다. 비밀 값은 넣는 즉시 반영돼서 다시 배포할 필요가 없습니다.
 
 ## 5. GitHub 레포에 연결
 
@@ -80,7 +83,7 @@ npx wrangler deploy
 | 종류 | 이름 | 값 |
 |---|---|---|
 | Secret | `SCREENPROOF_UPLOAD_TOKEN` | `upload-token.txt`의 값 |
-| Variable (Variables 탭) | `SCREENPROOF_VIEWER_URL` | 4단계의 주소 (끝 `/` 없이) |
+| Variable (Variables 탭) | `SCREENPROOF_VIEWER_URL` | 3단계의 주소 (끝 `/` 없이) |
 | Secret | `SCREENPROOF_REPO_TOKEN` | screenproof 레포가 **비공개인 동안만**. fine-grained 토큰, Repository access는 `screenproof` 하나, 권한은 **Contents: Read-only** |
 
 ### 5-2. 워크플로
@@ -95,7 +98,7 @@ PR 브랜치는 main에서 새로 따야 워크플로가 들어 있습니다. �
 
 **Draft가 아닌 일반 PR**로 화면 파일을 하나 고쳐 올립니다 (Draft는 건너뜁니다. Draft로 열었다면 "Ready for review"를 누르세요).
 Screenproof 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 성공입니다. 링크를 열어 상태를 바꿔 보고, 📍 코멘트로 핀을 하나 찍어 보세요.
-3단계에서 `GITHUB_TOKEN`을 넣었다면 PR에 댓글이 달립니다.
+4단계에서 `GITHUB_TOKEN`을 넣었다면 PR에 댓글이 달립니다.
 
 안 될 때:
 - 링크 대신 "아티팩트 다운로드"만 보이면: `SCREENPROOF_VIEWER_URL`(Variable)과 `SCREENPROOF_UPLOAD_TOKEN`(Secret)이 둘 다 있는지, 종류가 바뀌지 않았는지 확인하세요.
