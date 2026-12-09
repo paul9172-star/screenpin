@@ -54,6 +54,11 @@ function hintFor(key: string, type: 'string' | 'number', schema: JsonSchema, i =
     // Intl.NumberFormat 등이 형식이 틀리면 throw하므로 통화·로케일은 유효한 값을 쓴다
     if (/currency/.test(k)) return { value: 'USD', long: 'USD' };
     if (/locale/.test(k)) return { value: 'ko-KR', long: 'ko-KR' };
+    // Intl options throw RangeError on free text ("Invalid numberingSystem")
+    if (k === 'numberingsystem') return { value: 'latn' };
+    if (k === 'calendar') return { value: 'gregory' };
+    if (k === 'timezone') return { value: 'Asia/Seoul' };
+    if (k === 'unit') return { value: 'percent' };
     if (/email/.test(k))
       return {
         value: 'minsu.kim@example.com',
@@ -127,6 +132,8 @@ export function mockValue(schema: JsonSchema, state: UiState, key = '', depth = 
   if (depth > 6 || SKIP_MOCK_KEY.test(key)) return undefined;
   if (schema['x-artifact'] === 'handler') return FN_MARKER;
   if (schema['x-artifact'] === 'component') return { __sp_comp: true };
+  // revived into a Date by the harness (fixtures are JSON)
+  if (schema['x-artifact'] === 'date') return { __sp_date: FROZEN_TIME };
   if (schema['x-artifact'] === 'element')
     return elementMarker(state === 'longText' ? '아주 긴 버튼 문구가 들어갑니다 '.repeat(3).trim() : '열기');
   if (schema['x-artifact'] === 'unknown') {

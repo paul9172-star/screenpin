@@ -10,8 +10,17 @@ export function parentFromError(message: string | undefined): string | null {
     /(?:must|has to|have to|should|needs to) be (?:used|rendered|wrapped|called) (?:with)?in(?:side)? (?:an? |the |<)?`?<?([A-Z][\w.]*)/.exec(
       message,
     );
-  return m ? m[1]!.replace(/\.$/, '') : null;
+  if (m) return m[1]!.replace(/\.$/, '');
+  // Base UI: "The popover parts must be used inside their root." — no name; the piece's own file says (parentByPrefix)
+  if (
+    /(?:must|has to|should) be (?:used|rendered|placed) (?:with)?in(?:side)? (?:their|its|a|the) root\b/i.test(message)
+  )
+    return UNNAMED_ROOT;
+  return null;
 }
+
+/** parentFromError result when the message names no parent, only "their root". */
+export const UNNAMED_ROOT = '(root)';
 
 /** Where to import a parent from: an absolute file of the project or a package specifier. */
 export type ParentRef = { name: string; exportName: string; from: string };

@@ -1,19 +1,20 @@
 {
   "summary": {
-    "generated_at": "2026-12-08T09:37:10.552Z",
-    "screenproof": "f0a4c57",
+    "generated_at": "2026-12-09T12:02:42.225Z",
+    "screenproof": "f5c81d2",
     "repos": 21,
     "crashes": 0,
     "setupFailed": 0,
-    "renderOk": 347,
-    "denominator": 460,
-    "rate": 0.7543478260869565,
-    "needsParent": 51,
+    "renderOk": 355,
+    "denominator": 462,
+    "rate": 0.7683982683982684,
+    "needsParent": 45,
     "unstyled": 5,
     "bundleFail": 3,
-    "seconds": 1989.8,
-    "outputMB": 553.2,
-    "regressions": []
+    "seconds": 2626.3,
+    "outputMB": 562.1,
+    "regressions": [],
+    "note": "merged"
   },
   "results": [
     {
@@ -28,16 +29,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.85,
-      "seconds": 81.757,
+      "seconds": 70.804,
       "timings": {
-        "diff": 29,
-        "bundle": 32642,
-        "render": 48526,
-        "rules": 47
+        "diff": 40,
+        "bundle": 30523,
+        "render": 39475,
+        "rules": 133
       },
       "outputMB": 7,
       "bundleMB": 5.2,
-      "wallSeconds": 95.994,
+      "wallSeconds": 72.99,
       "failures": [
         {
           "name": "Loading",
@@ -68,16 +69,16 @@
       "unstyled": 0,
       "wrapped": 1,
       "rate": 0.8636363636363636,
-      "seconds": 49.277,
+      "seconds": 73.72,
       "timings": {
-        "diff": 34,
-        "bundle": 17316,
-        "render": 31413,
-        "rules": 44
+        "diff": 36,
+        "bundle": 31111,
+        "render": 41823,
+        "rules": 106
       },
       "outputMB": 6.1,
       "bundleMB": 4,
-      "wallSeconds": 56.652,
+      "wallSeconds": 78.149,
       "failures": [
         {
           "name": "Pricing",
@@ -101,23 +102,23 @@
       "status": "ok",
       "withConfig": false,
       "detected": 30,
-      "intendedFallback": 12,
+      "intendedFallback": 10,
       "bundleFail": 1,
-      "renderOk": 15,
+      "renderOk": 17,
       "needsParent": 0,
       "unstyled": 0,
       "wrapped": 0,
-      "rate": 0.8333333333333334,
-      "seconds": 40.314,
+      "rate": 0.85,
+      "seconds": 69.902,
       "timings": {
-        "diff": 33,
-        "bundle": 18444,
-        "render": 21337,
-        "rules": 60
+        "diff": 43,
+        "bundle": 38720,
+        "render": 30320,
+        "rules": 152
       },
-      "outputMB": 7.2,
-      "bundleMB": 5.3,
-      "wallSeconds": 49.376,
+      "outputMB": 8.7,
+      "bundleMB": 6.6,
+      "wallSeconds": 79.188,
       "failures": [
         {
           "name": "GuidesPage",
@@ -148,16 +149,16 @@
       "unstyled": 0,
       "wrapped": 9,
       "rate": 0.9,
-      "seconds": 276.638,
+      "seconds": 400.566,
       "timings": {
-        "diff": 32,
-        "bundle": 150557,
-        "render": 125465,
-        "rules": 53
+        "diff": 57,
+        "bundle": 242746,
+        "render": 156754,
+        "rules": 106
       },
       "outputMB": 115.5,
       "bundleMB": 113.4,
-      "wallSeconds": 303.722,
+      "wallSeconds": 409.717,
       "failures": [
         {
           "name": "Conversation",
@@ -188,16 +189,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.875,
-      "seconds": 51.409,
+      "seconds": 67.75,
       "timings": {
-        "diff": 27,
-        "bundle": 31162,
-        "render": 19726,
-        "rules": 62
+        "diff": 58,
+        "bundle": 45131,
+        "render": 21765,
+        "rules": 106
       },
       "outputMB": 11.1,
-      "bundleMB": 7,
-      "wallSeconds": 57.875,
+      "bundleMB": 7.1,
+      "wallSeconds": 75.36,
       "failures": [
         {
           "name": "PrivacyPage",
@@ -223,16 +224,16 @@
       "unstyled": 0,
       "wrapped": 2,
       "rate": 0.8666666666666667,
-      "seconds": 103.48,
+      "seconds": 122.706,
       "timings": {
-        "diff": 866,
-        "bundle": 62578,
-        "render": 39517,
-        "rules": 25
+        "diff": 661,
+        "bundle": 76010,
+        "render": 45208,
+        "rules": 38
       },
       "outputMB": 9.8,
       "bundleMB": 8.3,
-      "wallSeconds": 106.751,
+      "wallSeconds": 124.564,
       "failures": [
         {
           "name": "AppSidebar",
@@ -258,16 +259,16 @@
       "unstyled": 0,
       "wrapped": 5,
       "rate": 0.6666666666666666,
-      "seconds": 109.917,
+      "seconds": 120.843,
       "timings": {
-        "diff": 297,
-        "bundle": 55057,
-        "render": 53995,
-        "rules": 51
+        "diff": 243,
+        "bundle": 64360,
+        "render": 55594,
+        "rules": 44
       },
       "outputMB": 15.8,
       "bundleMB": 12.6,
-      "wallSeconds": 112.746,
+      "wallSeconds": 123.372,
       "failures": [
         {
           "name": "DiscussionRoute",
@@ -333,16 +334,16 @@
       "unstyled": 0,
       "wrapped": 8,
       "rate": 0.7619047619047619,
-      "seconds": 180.802,
+      "seconds": 224.198,
       "timings": {
-        "diff": 37,
-        "bundle": 78481,
-        "render": 101586,
-        "rules": 122
+        "diff": 52,
+        "bundle": 91740,
+        "render": 131292,
+        "rules": 230
       },
-      "outputMB": 33.1,
-      "bundleMB": 29.4,
-      "wallSeconds": 194.84,
+      "outputMB": 33,
+      "bundleMB": 29.2,
+      "wallSeconds": 234.674,
       "failures": [
         {
           "name": "BaseDataGridDemo",
@@ -374,36 +375,26 @@
     {
       "id": "shadcn-admin",
       "status": "ok",
-      "withConfig": false,
+      "withConfig": true,
       "detected": 30,
       "intendedFallback": 0,
       "bundleFail": 0,
-      "renderOk": 21,
-      "needsParent": 2,
+      "renderOk": 25,
+      "needsParent": 0,
       "unstyled": 0,
-      "wrapped": 7,
-      "rate": 0.7,
-      "seconds": 123.573,
+      "wrapped": 1,
+      "rate": 0.8333333333333334,
+      "seconds": 146.483,
       "timings": {
-        "diff": 37,
-        "bundle": 53116,
-        "render": 69887,
-        "rules": 56
+        "diff": 148,
+        "bundle": 101429,
+        "render": 44129,
+        "rules": 82
       },
-      "outputMB": 16.8,
-      "bundleMB": 12.7,
-      "wallSeconds": 126.827,
+      "outputMB": 19.5,
+      "bundleMB": 14.7,
+      "wallSeconds": 154.836,
       "failures": [
-        {
-          "name": "ConfigDrawer",
-          "kind": "needs_parent",
-          "why": "SidebarProvider"
-        },
-        {
-          "name": "ConfirmDialog",
-          "kind": "blank",
-          "why": ""
-        },
         {
           "name": "DataTableBulkActions",
           "kind": "error",
@@ -425,19 +416,9 @@
           "why": "Cannot read properties of undefined (reading 'filter')"
         },
         {
-          "name": "AppSidebar",
-          "kind": "needs_parent",
-          "why": "LayoutProvider"
-        },
-        {
-          "name": "SidebarSponsors",
-          "kind": "blank",
-          "why": ""
-        },
-        {
           "name": "SelectDropdown",
           "kind": "error",
-          "why": "Cannot destructure property 'getFieldState' of 'PT(...)' as it is null."
+          "why": "Cannot destructure property 'getFieldState' of 'EN(...)' as it is null."
         }
       ]
     },
@@ -453,16 +434,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.7619047619047619,
-      "seconds": 63.365,
+      "seconds": 89.762,
       "timings": {
-        "diff": 29,
-        "bundle": 24971,
-        "render": 37856,
-        "rules": 34
+        "diff": 45,
+        "bundle": 43305,
+        "render": 45606,
+        "rules": 56
       },
       "outputMB": 7.7,
-      "bundleMB": 5.3,
-      "wallSeconds": 65.962,
+      "bundleMB": 5.4,
+      "wallSeconds": 93.696,
       "failures": [
         {
           "name": "AvatarImage",
@@ -503,22 +484,22 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 1,
-      "seconds": 35.898,
+      "seconds": 44.623,
       "timings": {
-        "diff": 29,
-        "bundle": 13058,
-        "render": 22367,
-        "rules": 68
+        "diff": 40,
+        "bundle": 20339,
+        "render": 23488,
+        "rules": 102
       },
       "outputMB": 6,
       "bundleMB": 4,
-      "wallSeconds": 37.292,
+      "wallSeconds": 47.474,
       "failures": []
     },
     {
       "id": "next-boilerplate",
       "status": "ok",
-      "withConfig": false,
+      "withConfig": true,
       "detected": 17,
       "intendedFallback": 11,
       "bundleFail": 0,
@@ -527,16 +508,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 1,
-      "seconds": 18.131,
+      "seconds": 33.693,
       "timings": {
-        "diff": 200,
-        "bundle": 9847,
-        "render": 7635,
-        "rules": 18
+        "diff": 168,
+        "bundle": 24253,
+        "render": 8471,
+        "rules": 32
       },
       "outputMB": 2.6,
       "bundleMB": 1.7,
-      "wallSeconds": 25.768,
+      "wallSeconds": 42.928,
       "failures": []
     },
     {
@@ -551,16 +532,16 @@
       "unstyled": 0,
       "wrapped": 3,
       "rate": 0.8235294117647058,
-      "seconds": 50.545,
+      "seconds": 62.798,
       "timings": {
-        "diff": 31,
-        "bundle": 20107,
-        "render": 29881,
-        "rules": 18
+        "diff": 48,
+        "bundle": 27284,
+        "render": 34695,
+        "rules": 24
       },
       "outputMB": 6,
-      "bundleMB": 4.5,
-      "wallSeconds": 52.419,
+      "bundleMB": 4.4,
+      "wallSeconds": 65.736,
       "failures": [
         {
           "name": "DialogPortal",
@@ -591,16 +572,16 @@
       "unstyled": 0,
       "wrapped": 1,
       "rate": 0.2,
-      "seconds": 158.338,
+      "seconds": 230.108,
       "timings": {
-        "diff": 28,
-        "bundle": 116311,
-        "render": 41410,
-        "rules": 89
+        "diff": 230,
+        "bundle": 179310,
+        "render": 49673,
+        "rules": 148
       },
-      "outputMB": 110.5,
-      "bundleMB": 107.1,
-      "wallSeconds": 165.735,
+      "outputMB": 110.7,
+      "bundleMB": 107.4,
+      "wallSeconds": 243.955,
       "failures": [
         {
           "name": "Breadcrumbs",
@@ -736,16 +717,16 @@
       "unstyled": 5,
       "wrapped": 4,
       "rate": 0.6,
-      "seconds": 84.424,
+      "seconds": 118.365,
       "timings": {
-        "diff": 36,
-        "bundle": 34737,
-        "render": 49072,
-        "rules": 71
+        "diff": 232,
+        "bundle": 58465,
+        "render": 58814,
+        "rules": 106
       },
       "outputMB": 99.4,
       "bundleMB": 95.6,
-      "wallSeconds": 85.679,
+      "wallSeconds": 120.246,
       "failures": [
         {
           "name": "EmotionCacheProvider",
@@ -821,16 +802,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.8095238095238095,
-      "seconds": 66.321,
+      "seconds": 93.241,
       "timings": {
-        "diff": 182,
-        "bundle": 25237,
-        "render": 40372,
-        "rules": 54
+        "diff": 331,
+        "bundle": 41626,
+        "render": 50497,
+        "rules": 102
       },
-      "outputMB": 8.5,
+      "outputMB": 8.4,
       "bundleMB": 7.1,
-      "wallSeconds": 73.336,
+      "wallSeconds": 99.253,
       "failures": [
         {
           "name": "ThemeProvider",
@@ -866,16 +847,16 @@
       "unstyled": 0,
       "wrapped": 6,
       "rate": 0.7647058823529411,
-      "seconds": 68.439,
+      "seconds": 88.895,
       "timings": {
-        "diff": 337,
-        "bundle": 29597,
-        "render": 38023,
-        "rules": 31
+        "diff": 718,
+        "bundle": 43591,
+        "render": 43813,
+        "rules": 46
       },
       "outputMB": 6.3,
       "bundleMB": 5.1,
-      "wallSeconds": 72.207,
+      "wallSeconds": 93.061,
       "failures": [
         {
           "name": "DashboardPage",
@@ -911,16 +892,16 @@
       "unstyled": 0,
       "wrapped": 5,
       "rate": 0.5,
-      "seconds": 109.232,
+      "seconds": 149.014,
       "timings": {
-        "diff": 472,
-        "bundle": 60621,
-        "render": 47574,
-        "rules": 35
+        "diff": 475,
+        "bundle": 92964,
+        "render": 54613,
+        "rules": 55
       },
       "outputMB": 12.5,
       "bundleMB": 10.4,
-      "wallSeconds": 113.441,
+      "wallSeconds": 152.017,
       "failures": [
         {
           "name": "DashboardPage",
@@ -1011,60 +992,50 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 1,
-      "seconds": 19.174,
+      "seconds": 24.679,
       "timings": {
-        "diff": 27,
-        "bundle": 8649,
-        "render": 10111,
-        "rules": 14
+        "diff": 47,
+        "bundle": 12994,
+        "render": 11072,
+        "rules": 24
       },
-      "outputMB": 3.4,
+      "outputMB": 3.3,
       "bundleMB": 2.3,
-      "wallSeconds": 23.446,
+      "wallSeconds": 28.791,
       "failures": []
     },
     {
       "id": "shadcn-landing",
       "status": "ok",
-      "withConfig": false,
+      "withConfig": true,
       "detected": 30,
       "intendedFallback": 0,
       "bundleFail": 0,
-      "renderOk": 26,
-      "needsParent": 4,
+      "renderOk": 28,
+      "needsParent": 0,
       "unstyled": 0,
       "wrapped": 0,
-      "rate": 0.8666666666666667,
-      "seconds": 129.973,
+      "rate": 0.9333333333333333,
+      "seconds": 155.81,
       "timings": {
-        "diff": 36,
-        "bundle": 58121,
-        "render": 71310,
-        "rules": 7
+        "diff": 82,
+        "bundle": 110651,
+        "render": 44352,
+        "rules": 22
       },
-      "outputMB": 29.4,
-      "bundleMB": 19,
-      "wallSeconds": 135.511,
+      "outputMB": 34.2,
+      "bundleMB": 22.6,
+      "wallSeconds": 160.474,
       "failures": [
         {
           "name": "Page",
-          "kind": "needs_parent",
-          "why": "App Provider"
+          "kind": "error",
+          "why": "invariant expected app router to be mounted"
         },
         {
           "name": "Page",
-          "kind": "needs_parent",
-          "why": "DataProvider"
-        },
-        {
-          "name": "Page",
-          "kind": "needs_parent",
-          "why": "CustomizerProvider"
-        },
-        {
-          "name": "Page",
-          "kind": "needs_parent",
-          "why": "DataProvider"
+          "kind": "error",
+          "why": "invariant expected app router to be mounted"
         }
       ]
     },
@@ -1080,16 +1051,16 @@
       "unstyled": 0,
       "wrapped": 0,
       "rate": 0.9333333333333333,
-      "seconds": 168.781,
+      "seconds": 238.299,
       "timings": {
-        "diff": 911,
-        "bundle": 117170,
-        "render": 50008,
-        "rules": 177
+        "diff": 456,
+        "bundle": 172733,
+        "render": 64005,
+        "rules": 329
       },
       "outputMB": 38.5,
       "bundleMB": 29.8,
-      "wallSeconds": 170.552,
+      "wallSeconds": 240.206,
       "failures": [
         {
           "name": "UniversalFiltersExample",

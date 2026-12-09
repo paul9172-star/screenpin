@@ -20,7 +20,9 @@ const SERVER_SIGNALS: [RegExp, string][] = [
   [/\b(cookies|headers|draftMode)\(\s*\)/, 'cookies()/headers()'],
   [/from\s+["'](node:)?(fs|fs\/promises|path|crypto|child_process|os)["']/, 'Node API import'],
   [/require\(\s*["'](node:)?(fs|path|crypto|child_process)["']\s*\)/, 'Node API require'],
-  [/from\s+["'](@prisma\/client|drizzle-orm[^"']*|pg|mongoose|mysql2)["']/, 'DB/ORM import'],
+  [/from\s+["'](drizzle-orm[^"']*|pg|mongoose|mysql2)["']/, 'DB/ORM import'],
+  // @prisma/client의 enum·타입은 브라우저 빌드(index-browser)로도 제공된다: 클라이언트를 만들 때만 서버 전용
+  [/\bnew\s+PrismaClient\b/, 'Prisma 클라이언트'],
   // @supabase/ssr는 브라우저 클라이언트(createBrowserClient)도 내보내므로 서버 클라이언트일 때만 서버 전용으로 본다
   [/\bcreateServerClient\b/, 'Supabase 서버 클라이언트'],
 ];
@@ -44,7 +46,11 @@ const PROVIDERS: [RegExp, string][] = [
   [/^(jotai|recoil)$/, 'atoms'],
 ];
 
-function serverSignal(text: string): string | null {
+/** `import type …` and `export type … from` vanish at build time; they never pull server code into a bundle. */
+const TYPE_ONLY = /^\s*(?:import|export)\s+type\s[^;]*?from\s+["'][^"']+["'];?/gm;
+
+function serverSignal(raw: string): string | null {
+  const text = raw.replace(TYPE_ONLY, '');
   for (const [re, why] of SERVER_SIGNALS) if (re.test(text)) return why;
   return null;
 }

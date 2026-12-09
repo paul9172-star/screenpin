@@ -1,6 +1,6 @@
 import { Project, ts } from 'ts-morph';
 import { describe, expect, it } from 'vitest';
-import { findParent, parentFromError } from '../src';
+import { UNNAMED_ROOT, findParent, parentFromError } from '../src';
 
 describe('parentFromError', () => {
   it.each([
@@ -61,5 +61,12 @@ describe('findParent', () => {
     expect(findParent(p.getSourceFileOrThrow('/AppSidebar.tsx'), 'SidebarProvider')?.exportName).toBe(
       'SidebarProvider',
     );
+  });
+});
+
+describe('parentFromError without a name', () => {
+  it('flags Base UI "inside their root" for the prefix lookup', () => {
+    expect(parentFromError('The popover parts must be used inside their root.')).toBe(UNNAMED_ROOT);
+    expect(parentFromError('The tooltip content part must be used inside its root.')).toBe(UNNAMED_ROOT);
   });
 });

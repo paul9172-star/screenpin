@@ -179,3 +179,19 @@ describe('element props', () => {
     });
   });
 });
+
+describe('Date props', () => {
+  it('mock a real Date through a marker the harness revives', () => {
+    expect(mockValue({ type: 'string', format: 'date-time', 'x-artifact': 'date' }, 'default', 'createdAt')).toEqual({
+      __sp_date: FROZEN_TIME,
+    });
+  });
+});
+
+describe('Intl option strings', () => {
+  it('get values Intl accepts', () => {
+    const s: JsonSchema = { type: 'string' };
+    expect(mockValue(s, 'default', 'numberingSystem')).toBe('latn');
+    expect(mockValue(s, 'default', 'timeZone')).toBe('Asia/Seoul');
+  });
+});

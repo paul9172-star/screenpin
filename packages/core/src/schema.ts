@@ -9,7 +9,7 @@ export type JsonSchema = {
   additionalProperties?: boolean | JsonSchema;
   anyOf?: JsonSchema[];
   format?: string;
-  'x-artifact'?: 'richtext' | 'handler' | 'unknown' | 'element' | 'component';
+  'x-artifact'?: 'richtext' | 'handler' | 'unknown' | 'element' | 'component' | 'date';
   'x-depth-cut'?: true;
 };
 
@@ -155,7 +155,8 @@ function convert(type: Type, at: Node, depth: number): JsonSchema {
   }
   if (type.isTuple())
     return { type: 'array', items: { anyOf: type.getTupleElements().map((t) => convert(t, at, depth + 1)) } };
-  if (aliasName(type) === 'Date') return { type: 'string', format: 'date-time' };
+  // a real Date: date-fns and friends throw "Invalid time value" on an ISO string
+  if (aliasName(type) === 'Date') return { type: 'string', format: 'date-time', 'x-artifact': 'date' };
   // CSSProperties는 수백 개 CSS 키를 펼쳐 번들 크기와 스타일을 망가뜨리므로 unknown으로 축약
   if (aliasName(type) === 'CSSProperties') return { 'x-artifact': 'unknown' };
   if (type.getCallSignatures().length && !type.getProperties().length) return { 'x-artifact': 'handler' };
