@@ -12,7 +12,7 @@ bucket_name = "screenproof-artifacts"
 [[d1_databases]]
 binding = "DB"
 database_name = "screenproof"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"   # wrangler d1 create screenproof
+database_id = "01e19c55-792e-4eca-a145-b8618b30ec37"   # wrangler d1 create screenproof
 migrations_dir = "migrations"
 
 # Daily cleanup of expired runs and abandoned uploads (UTC). Test locally: wrangler dev --test-scheduled
