@@ -8,6 +8,11 @@ export const LIMITS = {
   /** pins per run and client per minute, and per run per day (each pin can become a PR comment) */
   pinMinute: { max: 20, seconds: 60 },
   pinDay: { max: 300, seconds: 86400 },
+  /**
+   * guest pins posted to the PR per run per day. The PR-comment link is a guest link anyone who can see
+   * the PR may open, so on a public repo it would let anyone post bot comments; past this, pins stay in the viewer.
+   */
+  guestPinPostDay: { max: 15, seconds: 86400 },
   /** approve / request-changes comments per run per hour */
   verdictHour: { max: 10, seconds: 3600 },
   /** guest invites per run per hour */

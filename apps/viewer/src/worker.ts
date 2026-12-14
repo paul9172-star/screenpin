@@ -15,6 +15,7 @@ import { viewerPage } from './ui/page';
  *   GET  /a/:id/<path>?t=                file           artifact, sandboxed by CSP (opaque origin)
  *   GET  /api/runs/:id/pins?t=           member|guest
  *   POST /api/runs/:id/pins?t=           member|guest   → also posted to the PR when a GitHub App or GITHUB_TOKEN is set
+ *                                                       (guest pins: up to LIMITS.guestPinPostDay a day, then viewer only)
  *   GET  /api/runs/:id/guest-links?t=    member         → { links }
  *   POST /api/runs/:id/guest-links?t=    member         { days?, name? } → { id, url, days }
  *   DELETE /api/runs/:id/guest-links/:g  member         revoke: the link stops working at once
@@ -413,7 +414,10 @@ export function createHandler(deps: Deps = {}) {
             .bind(id, runId, component, state, viewport, x, y, body, author, kind, now())
             .run();
           let sync: 'local' | 'synced' | 'failed' = 'local';
-          if (canComment(env)) {
+          const postable =
+            canComment(env) &&
+            (kind === 'member' || !(await hit(env.DB, `guestpost:${runId}`, LIMITS.guestPinPostDay, now())));
+          if (postable) {
             try {
               const token = (await commentToken(env, run.repo, fetchImpl, now()))!;
               const link = `${(await guestLink(env, req, runId, ttlDays(env), { kind: 'pr' })).url}#c=${encodeURIComponent(component)}&s=${state}&pin=${id}`;
