@@ -385,3 +385,85 @@ describe('schema size', () => {
     expect((propsSchema(c!.fn) as any).properties.error.properties.message).toEqual({ type: 'string' });
   });
 });
+
+describe('fetchEndpoints', () => {
+  it('reads the response type of GET requests and skips mutations and untyped calls', async () => {
+    const { Project } = await import('ts-morph');
+    const { fetchEndpoints } = await import('../src');
+    const p = new Project({ useInMemoryFileSystem: true, compilerOptions: { strict: true, jsx: 4 } });
+    const sf = p.createSourceFile(
+      'Dash.tsx',
+      `type Job = { id: string; title: string };
+type Payload = { jobs: Job[]; total: number };
+export function Dash() {
+  async function load(q: string) {
+    const res = await fetch(\`/api/jobs?\${q}\`);
+    const json = (await res.json()) as Payload & { error?: string };
+    return json;
+  }
+  async function save() {
+    await fetch('/api/jobs/state', { method: 'POST', body: '{}' });
+  }
+  async function other() {
+    const r = await fetch('/api/untyped');
+    return r.json();
+  }
+  async function typedVar() {
+    const r = await fetch('/api/me');
+    const me: { name: string } = await r.json();
+    return me;
+  }
+  return null;
+}`,
+    );
+    const eps = fetchEndpoints(sf);
+    expect(eps.map((e) => e.prefix)).toEqual(['/api/jobs', '/api/me']);
+    expect(eps[0]!.schema.properties?.jobs?.type).toBe('array');
+  });
+});
+
+describe('fetchEndpoints across modules', () => {
+  it('follows hooks and fetchers into project files, by call or by reference', async () => {
+    const { Project } = await import('ts-morph');
+    const { fetchEndpoints } = await import('../src');
+    const p = new Project({ useInMemoryFileSystem: true, compilerOptions: { strict: true, jsx: 4 } });
+    p.createSourceFile(
+      '/src/api.ts',
+      `export type Job = { id: string; title: string };
+export async function getJobs(): Promise<Job[]> {
+  const r = await fetch('/api/jobs');
+  return r.json();
+}
+export async function getMe() {
+  const r = await fetch('/api/me');
+  return (await r.json()) as { name: string };
+}`,
+    );
+    p.createSourceFile(
+      '/src/hooks.ts',
+      `import { getJobs } from './api';
+declare function useQuery<T>(o: { queryKey: string[]; queryFn: () => Promise<T> }): { data?: T };
+export function useJobs() { return useQuery({ queryKey: ['jobs'], queryFn: getJobs }); }`,
+    );
+    const sf = p.createSourceFile(
+      '/src/List.tsx',
+      `import { useJobs } from './hooks';
+import { getMe } from './api';
+declare function useSWR<T>(key: string, f: (u: string) => Promise<T>): { data?: T };
+declare function useQuery<T>(o: { queryKey: unknown[]; queryFn: () => Promise<T> }): { data?: T };
+type Stats = { open: number; closed: number };
+type Item = { id: string; price: number };
+export function List() {
+  const { data } = useJobs();
+  const me = getMe();
+  const s = useSWR<Stats>('/api/stats', (u) => fetch(u).then((r) => r.json()));
+  const cartId = 'c1';
+  const cart = useQuery<Item[]>({ queryKey: ['cart'], queryFn: () => fetch(\`/api/cart/\${cartId}\`).then((r) => r.json()) });
+  return null;
+}`,
+    );
+    const eps = fetchEndpoints(sf);
+    expect(eps.map((e) => e.prefix).sort()).toEqual(['/api/cart', '/api/jobs', '/api/me', '/api/stats']);
+    expect(eps.find((e) => e.prefix === '/api/jobs')!.schema.type).toBe('array');
+  });
+});

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type ComponentStates, STATE_LABELS, UI_STATES, generateStates } from '@screenproof/core';
+import { type ComponentStates, STATE_LABELS, UI_STATES, generateStates } from '@screenpin/core';
 import type { ProjectContext } from './project';
 import { SHIM_FILES } from './shims';
 
@@ -25,6 +25,8 @@ export type HarnessStatesFile = {
     { props: Record<string, unknown>; fetch: 'pending' | 'reject' | 'empty' | 'data'; api?: unknown[] }
   >;
   coverage: { state: string; effective: boolean; reason: string }[];
+  /** the component's own GET requests answered from their declared response types (core fetchEndpoints) */
+  fetchMocks?: { prefix: string; responses: Record<string, unknown> }[];
 };
 
 /**
@@ -70,7 +72,7 @@ export function placeholderEnv(key: string): string {
   if (/PORT$/.test(key)) return '8080';
   if (/(URL|URI|ORIGIN|HOST|ENDPOINT)$/.test(key)) return 'http://localhost:3000';
   if (/EMAIL/.test(key)) return 'user@example.com';
-  return 'screenproof-placeholder';
+  return 'screenpin-placeholder';
 }
 
 export function statesFile(component: string, states: ComponentStates): HarnessStatesFile {
@@ -80,6 +82,7 @@ export function statesFile(component: string, states: ComponentStates): HarnessS
     labels: { ...STATE_LABELS },
     fixtures: states.fixtures,
     coverage: states.coverage,
+    ...(states.fetchMocks?.length ? { fetchMocks: states.fetchMocks } : {}),
   };
 }
 
@@ -87,7 +90,7 @@ const ENV = `const g: any = globalThis;
 // Env validators such as t3-env throw at import time when NEXT_PUBLIC_* values are missing, which would
 // blank every component that reaches them. Public variables get a harmless placeholder, secrets stay unset.
 const placeholder = (k: string) =>
-  /(URL|URI|ORIGIN|HOST)$/i.test(k) ? 'http://localhost:3000' : /EMAIL/i.test(k) ? 'user@example.com' : 'screenproof-placeholder';
+  /(URL|URI|ORIGIN|HOST)$/i.test(k) ? 'http://localhost:3000' : /EMAIL/i.test(k) ? 'user@example.com' : 'screenpin-placeholder';
 const baseEnv: Record<string, string> = { NODE_ENV: 'production', SKIP_ENV_VALIDATION: '1', ...__SP_CONFIG_ENV__ };
 const env = new Proxy(baseEnv, {
   get: (t, k) =>
@@ -110,6 +113,9 @@ g.global = g.global || g;
 // An artifact never reaches the network (CSP connect-src 'none'). Each state decides how requests end:
 // pending keeps data hooks loading, reject drives their error branch, empty answers with [].
 g.__SP_FETCH__ = 'pending';
+g.__SP_FETCH_MOCKS__ = [];
+const spJson = (body: unknown) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
 g.__SP_API__ = __SP_API_PATTERNS__;
 // 추정 API 응답: 호출 패턴(axios·tRPC·Supabase)과 URL 모양에서 형태를 만든다.
 // 타입 없는 요청도 기본 상태가 로딩에 머물지 않게 하는 시각 검수용 Fixture다.
@@ -187,6 +193,22 @@ const spBody = (url, init, empty, plain) => {
 const spText = (v) => JSON.stringify(v, (k, x) => (k === 'data' && Array.isArray(x) && x.data === x ? undefined : x));
 g.fetch = (input, init) => {
   const mode = g.__SP_FETCH__;
+  // endpoints whose response type the component declares: answer with that state's mock data
+  let path = '';
+  try {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : String(input?.url ?? '');
+    const u = new URL(raw, 'http://sp.local');
+    path = (u.host === 'sp.local' ? '' : u.origin) + u.pathname;
+  } catch {}
+  const method = String(init?.method ?? input?.method ?? 'GET').toUpperCase();
+  // exact path first, then the longest prefix (/api/jobs/<id> was recorded as /api/jobs)
+  const hit = path
+    ? (g.__SP_FETCH_MOCKS__ as any[])
+        .filter((m) => path === m.prefix || path.startsWith(m.prefix + '/'))
+        .sort((a, b) => Number(path === b.prefix) - Number(path === a.prefix) || b.prefix.length - a.prefix.length)[0]
+    : undefined;
+  if (hit && method !== 'GET' && mode !== 'reject') return spJson({ ok: true });
+  if (hit && mode !== 'reject' && hit.responses[g.__SP_STATE__] !== undefined) return spJson(hit.responses[g.__SP_STATE__]);
   if (mode === 'reject') return Promise.reject(new TypeError('Failed to fetch'));
   if (mode === 'pending') return new Promise(() => {});
   const url = String((input && input.url) || input || '');
@@ -247,7 +269,7 @@ const TOOLBAR = `type Item = { state: string; label: string; effective: boolean;
 
 export function mountToolbar(component: string, items: Item[], onPick: (s: string) => void) {
   const host = document.createElement('div');
-  host.setAttribute('data-screenproof-toolbar', '');
+  host.setAttribute('data-screenpin-toolbar', '');
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = \`<style>
@@ -438,7 +460,7 @@ const NONCE = params.get('nonce') ?? '';
 const asked = params.get('state') ?? hashParams.get('state') ?? 'default';
 const INITIAL = ORDER.includes(asked) ? asked : 'default';
 const embedded = window.parent !== window;
-const send = (msg: any) => { try { if (embedded) window.parent.postMessage({ source: 'screenproof', nonce: NONCE, ...msg }, '*'); } catch {} };
+const send = (msg: any) => { try { if (embedded) window.parent.postMessage({ source: 'screenpin', nonce: NONCE, ...msg }, '*'); } catch {} };
 w.__ARTIFACT__ = { status: 'mounting', state: INITIAL };
 
 class Boundary extends React.Component<{ state: string; children: any }, { err: any }> {
@@ -472,6 +494,7 @@ function Harness() {
   const [state, setState] = React.useState(INITIAL);
   w.__SP_FETCH__ = FIXTURES[state]!.fetch; // set before children render and start requests
   w.__SP_STATE__ = state;
+  w.__SP_FETCH_MOCKS__ = (RAW as any).fetchMocks ?? [];
   pick = (s) => { if (ORDER.includes(s)) setState(s); };
   React.useEffect(() => {
     document.documentElement.dataset.spState = state;
@@ -519,7 +542,7 @@ if (typeof Comp !== 'function' && typeof Comp !== 'object') {
     path.join(dir, 'index.html'),
     `<!DOCTYPE html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(target.displayName)} · Screenproof</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(target.displayName)} · Screenpin</title></head>
 <body><div id="root"></div><script type="module" src="./main.tsx"></script></body>
 </html>
 `,

@@ -3,6 +3,7 @@ export * from './classify';
 export * from './client-boundary';
 export * from './components';
 export * from './diff';
+export * from './fetchmock';
 export * from './git';
 export * from './literals';
 export * from './mock';
@@ -22,3 +23,7 @@ export const DEFAULT_EXCLUDE: RegExp[] = [
 ];
 
 export const UI_EXTENSIONS = /\.(tsx|jsx)$/;
+
+/** SCREENPIN_<name>, or the pre-rename SCREENPROOF_<name> that existing workflows and secrets still set. */
+export const envValue = (name: string): string | undefined =>
+  process.env[`SCREENPIN_${name}`] || process.env[`SCREENPROOF_${name}`] || undefined;
