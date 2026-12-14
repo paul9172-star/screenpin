@@ -258,6 +258,41 @@ describe.skipIf(!hasSqlite)('pins and review', () => {
     expect(pin.pin.author_kind).toBe('guest');
   });
 
+  it('posts guest pins to the PR only up to the daily cap, then keeps them in the viewer', async () => {
+    let posted = 0;
+    const fakeFetch = (async () => {
+      posted++;
+      return new Response(JSON.stringify({ id: posted }), { status: 201 });
+    }) as unknown as typeof fetch;
+    const env = testEnv({ GITHUB_TOKEN: 'gh-token' });
+    const { handle, runId, member } = await uploadedRun(env, createHandler({ fetch: fakeFetch }));
+    const { url } = (await (
+      await post(handle, env, `/api/runs/${runId}/guest-links`, member, { name: '누구나' })
+    ).json()) as any;
+    const guest = new URL(url).searchParams.get('t')!;
+    const pin = async (t: string) =>
+      (
+        (await (
+          await post(handle, env, `/api/runs/${runId}/pins`, t, {
+            componentId: 'EmptyCart',
+            state: 'default',
+            viewport: 375,
+            x: 1,
+            y: 1,
+            body: 'spam',
+            author: 'x',
+          })
+        ).json()) as any
+      ).pin.sync_state;
+    const states = [];
+    for (let i = 0; i <= LIMITS.guestPinPostDay.max; i++) states.push(await pin(guest));
+    expect(states.filter((s) => s === 'synced')).toHaveLength(LIMITS.guestPinPostDay.max);
+    expect(states.at(-1)).toBe('local');
+    expect(posted).toBe(LIMITS.guestPinPostDay.max);
+    // members are not capped by the guest limit
+    expect(await pin(member)).toBe('synced');
+  });
+
   it('posts a verdict as a comment that says it is not a GitHub approval', async () => {
     let body = '';
     const fakeFetch = (async (_u: string, init: RequestInit) => {

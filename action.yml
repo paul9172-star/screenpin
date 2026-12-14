@@ -15,7 +15,8 @@ branding:
 #         mode: publish
 #         viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
 #         upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
-# mode: all (default) does both in one job: simpler, but the PR's code runs with the tokens in reach.
+# mode: all (default) does both in one job: render without the tokens, then publish. Simpler, but the PR's code
+# shares the job's files with the publish step, so prefer two jobs.
 # Runs only on pull_request events.
 inputs:
   mode:
@@ -66,26 +67,16 @@ runs:
         key: screenpin-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
         restore-keys: screenpin-${{ github.event.pull_request.number }}-
 
-    - name: Render changed screens and comment
-      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'all'
+    # render: no token in the environment; the comment draft (publish.json) goes to the publish step/job.
+    # mode all runs render then publish in one job: the tokens are never in the env while the PR's code runs,
+    # but the PR's code shares this job's files and runner, so two jobs (render/publish) are still safer.
+    - name: One-job mode notice
+      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'all' && inputs.upload-token != ''
       shell: bash
-      env:
-        GITHUB_TOKEN: ${{ inputs.github-token }}
-        SCREENPIN_VIEWER_URL: ${{ inputs.viewer-url }}
-        SCREENPIN_UPLOAD_TOKEN: ${{ inputs.upload-token }}
-        SP_ROOT: ${{ inputs.root }}
-        SP_BASE: ${{ github.event.pull_request.base.sha }}
-        SP_HEAD: ${{ github.event.pull_request.head.sha }}
-        SP_PR: ${{ github.event.pull_request.number }}
-        SP_CACHE: ${{ inputs.cache }}
-      run: |
-        args=(run --root "$SP_ROOT" --base "$SP_BASE" --head "$SP_HEAD" --pr "$SP_PR" --comment)
-        if [ "$SP_CACHE" = "true" ]; then args+=(--cache-dir "$SP_ROOT/.screenpin-cache"); fi
-        node "$GITHUB_ACTION_PATH/cli/bin/screenpin.mjs" "${args[@]}"
+      run: echo "::notice::mode all은 PR 코드와 업로드 토큰이 같은 job에서 돕니다. render/publish 두 job으로 나누는 것을 권장합니다 (README 참고)"
 
-    # render: no token in the environment; the comment draft (publish.json) goes to the publish job as an artifact
     - name: Render changed screens (no secrets)
-      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'render'
+      if: startsWith(github.event_name, 'pull_request') && (inputs.mode == 'render' || inputs.mode == 'all')
       shell: bash
       env:
         SP_ROOT: ${{ inputs.root }}
@@ -117,12 +108,12 @@ runs:
 
     # repo, PR and SHA come from the event, never from the PR-built files
     - name: Upload to viewer and comment
-      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'publish'
+      if: startsWith(github.event_name, 'pull_request') && (inputs.mode == 'publish' || inputs.mode == 'all')
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         SCREENPIN_UPLOAD_TOKEN: ${{ inputs.upload-token }}
-        SP_OUT: ${{ runner.temp }}/screenpin-artifact
+        SP_OUT: ${{ inputs.mode == 'all' && format('{0}/.pr-artifact', inputs.root) || format('{0}/screenpin-artifact', runner.temp) }}
         SP_VIEWER: ${{ inputs.viewer-url }}
         SP_REPO: ${{ github.repository }}
         SP_PR: ${{ github.event.pull_request.number }}
