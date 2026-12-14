@@ -34,7 +34,7 @@ PR이 열리면 **바뀐 화면 컴포넌트만** 떼어 상태 5가지(기본·
 
 ## 시작하기
 
-레포에 붙이는 데 필요한 건 워크플로 파일 하나입니다. 아래 워크플로를 그 레포의 `.github/workflows/screenpin.yml`로 두면 끝입니다.
+레포에 붙이는 데 필요한 건 워크플로 파일 하나입니다. 가장 짧은 형태는 아래 네 단계이고, 비밀값이 PR 코드와 같은 job에 있지 않도록 `render`·`publish` 두 job으로 나눈 완성본이 [`docs/workflows/screenpin.yml`](docs/workflows/screenpin.yml)에 있습니다 — 복사해 그 레포의 `.github/workflows/screenpin.yml`로 두고 `paths`만 맞추면 됩니다.
 
 ```yaml
 - uses: actions/checkout@v4
