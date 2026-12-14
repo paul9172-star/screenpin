@@ -5,7 +5,10 @@ import type { BlobBucket, Env, SqlDatabase } from './env';
  * (uploads), so each is capped per window. Counters live in D1: no extra binding to configure.
  */
 export const LIMITS = {
-  /** pins per run and client per minute, and per run per day (each pin can become a PR comment) */
+  /**
+   * pins per run and client per minute, and per run per day. Member pins each become a PR comment;
+   * guest pins only edit one shared summary comment, but the caps still bound storage and edit churn.
+   */
   pinMinute: { max: 20, seconds: 60 },
   pinDay: { max: 300, seconds: 86400 },
   /**

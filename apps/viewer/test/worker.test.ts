@@ -258,11 +258,60 @@ describe.skipIf(!hasSqlite)('pins and review', () => {
     expect(pin.pin.author_kind).toBe('guest');
   });
 
-  it('posts guest pins to the PR only up to the daily cap, then keeps them in the viewer', async () => {
-    let posted = 0;
-    const fakeFetch = (async () => {
-      posted++;
-      return new Response(JSON.stringify({ id: posted }), { status: 201 });
+  it('folds guest pins into one summary comment up to the daily cap: 1 create, then edits', async () => {
+    const calls: { method: string; url: string; body: any }[] = [];
+    let nextId = 100;
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      calls.push({ method: init.method ?? 'GET', url, body: JSON.parse(String(init.body)) });
+      const id = init.method === 'PATCH' ? Number(url.split('/').pop()) : nextId++;
+      return new Response(JSON.stringify({ id }), { status: init.method === 'PATCH' ? 200 : 201 });
+    }) as unknown as typeof fetch;
+    const env = testEnv({ GITHUB_TOKEN: 'gh-token' });
+    const { handle, runId, member } = await uploadedRun(env, createHandler({ fetch: fakeFetch }));
+    const { url } = (await (
+      await post(handle, env, `/api/runs/${runId}/guest-links`, member, { days: 3, name: '박디자인' })
+    ).json()) as any;
+    const guest = new URL(url).searchParams.get('t')!;
+    for (let i = 1; i <= LIMITS.guestPinPostDay.max; i++) {
+      const res = await post(handle, env, `/api/runs/${runId}/pins`, guest, {
+        componentId: 'EmptyCart',
+        state: 'default',
+        viewport: 375,
+        x: 5,
+        y: 5,
+        body: `내용-${String(i).padStart(2, '0')}`,
+      });
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as any).pin.sync_state).toBe('synced');
+    }
+    const creates = calls.filter((c) => c.method === 'POST');
+    const edits = calls.filter((c) => c.method === 'PATCH');
+    expect(creates).toHaveLength(1);
+    expect(creates[0]!.url).toBe('https://api.github.com/repos/acme/shop/issues/7/comments');
+    expect(edits).toHaveLength(LIMITS.guestPinPostDay.max - 1);
+    expect(edits.every((c) => c.url === 'https://api.github.com/repos/acme/shop/issues/comments/100')).toBe(true);
+    const last = edits[edits.length - 1]!.body.body as string;
+    expect(last).toContain(`게스트 핀 ${LIMITS.guestPinPostDay.max}개`);
+    expect(last).toContain(`내용-${String(LIMITS.guestPinPostDay.max).padStart(2, '0')}`);
+    expect(last).toContain(`내용-${String(LIMITS.guestPinPostDay.max - 9).padStart(2, '0')}`);
+    expect(last).not.toContain(`내용-${String(LIMITS.guestPinPostDay.max - 10).padStart(2, '0')}`);
+    expect(last).toContain('최근 10개만 표시');
+    const run = await env.DB.prepare('SELECT guest_comment_id FROM runs WHERE id = ?').bind(runId).first<any>();
+    expect(run.guest_comment_id).toBe(100);
+    const pins = (
+      await env.DB.prepare('SELECT sync_state, github_comment_id FROM pins WHERE run_id = ?').bind(runId).all<any>()
+    ).results;
+    expect(pins).toHaveLength(LIMITS.guestPinPostDay.max);
+    expect(pins.every((p) => p.sync_state === 'synced' && p.github_comment_id === null)).toBe(true);
+  });
+
+  it('syncs guest pins to the PR only up to the daily cap, then keeps them in the viewer', async () => {
+    const methods: string[] = [];
+    let nextId = 400;
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      methods.push(init.method ?? 'GET');
+      const id = init.method === 'PATCH' ? Number(url.split('/').pop()) : nextId++;
+      return new Response(JSON.stringify({ id }), { status: init.method === 'PATCH' ? 200 : 201 });
     }) as unknown as typeof fetch;
     const env = testEnv({ GITHUB_TOKEN: 'gh-token' });
     const { handle, runId, member } = await uploadedRun(env, createHandler({ fetch: fakeFetch }));
@@ -286,11 +335,73 @@ describe.skipIf(!hasSqlite)('pins and review', () => {
       ).pin.sync_state;
     const states = [];
     for (let i = 0; i <= LIMITS.guestPinPostDay.max; i++) states.push(await pin(guest));
-    expect(states.filter((s) => s === 'synced')).toHaveLength(LIMITS.guestPinPostDay.max);
+    expect(states.filter((st) => st === 'synced')).toHaveLength(LIMITS.guestPinPostDay.max);
     expect(states.at(-1)).toBe('local');
-    expect(posted).toBe(LIMITS.guestPinPostDay.max);
-    // members are not capped by the guest limit
+    // the synced guest pins are one summary comment: 1 create + edits, never a comment each
+    expect(methods.filter((m) => m === 'POST')).toHaveLength(1);
+    expect(methods.filter((m) => m === 'PATCH')).toHaveLength(LIMITS.guestPinPostDay.max - 1);
+    // members are not capped by the guest limit and still post individually
     expect(await pin(member)).toBe('synced');
+    expect(methods.filter((m) => m === 'POST')).toHaveLength(2);
+  });
+
+  it('still posts member pins as individual comments', async () => {
+    const calls: { method: string; url: string }[] = [];
+    let nextId = 200;
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      calls.push({ method: init.method ?? 'GET', url });
+      return new Response(JSON.stringify({ id: nextId++ }), { status: 201 });
+    }) as unknown as typeof fetch;
+    const env = testEnv({ GITHUB_TOKEN: 'gh-token' });
+    const { handle, runId, member } = await uploadedRun(env, createHandler({ fetch: fakeFetch }));
+    const pin = { componentId: 'EmptyCart', state: 'default', viewport: 1280, x: 1, y: 1, body: 'a', author: '김' };
+    await post(handle, env, `/api/runs/${runId}/pins`, member, pin);
+    await post(handle, env, `/api/runs/${runId}/pins`, member, pin);
+    expect(calls.map((c) => c.method)).toEqual(['POST', 'POST']);
+    const pins = (
+      await env.DB.prepare('SELECT github_comment_id FROM pins WHERE run_id = ? ORDER BY rowid').bind(runId).all<any>()
+    ).results;
+    expect(pins.map((p) => p.github_comment_id)).toEqual([200, 201]);
+  });
+
+  it('recreates the guest summary comment when the stored one is gone (404)', async () => {
+    const calls: { method: string; url: string }[] = [];
+    let nextId = 300;
+    let summaryDeleted = false;
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      calls.push({ method: init.method ?? 'GET', url });
+      if (init.method === 'PATCH' && summaryDeleted)
+        return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+      const id = init.method === 'PATCH' ? Number(url.split('/').pop()) : nextId++;
+      return new Response(JSON.stringify({ id }), { status: init.method === 'PATCH' ? 200 : 201 });
+    }) as unknown as typeof fetch;
+    const env = testEnv({ GITHUB_TOKEN: 'gh-token' });
+    const { handle, runId, member } = await uploadedRun(env, createHandler({ fetch: fakeFetch }));
+    const { url } = (await (await post(handle, env, `/api/runs/${runId}/guest-links`, member, {})).json()) as any;
+    const guest = new URL(url).searchParams.get('t')!;
+    const pin = (body: string) =>
+      post(handle, env, `/api/runs/${runId}/pins`, guest, {
+        componentId: 'EmptyCart',
+        state: 'default',
+        viewport: 375,
+        x: 5,
+        y: 5,
+        body,
+        author: '게스트',
+      });
+    expect(((await (await pin('첫 핀')).json()) as any).pin.sync_state).toBe('synced');
+    summaryDeleted = true;
+    expect(((await (await pin('둘째 핀')).json()) as any).pin.sync_state).toBe('synced');
+    summaryDeleted = false;
+    expect(((await (await pin('셋째 핀')).json()) as any).pin.sync_state).toBe('synced');
+    expect(calls.map((c) => `${c.method} ${c.url.split('/').slice(-2).join('/')}`)).toEqual([
+      'POST 7/comments',
+      'PATCH comments/300',
+      'POST 7/comments',
+      'PATCH comments/301',
+    ]);
+    const run = await env.DB.prepare('SELECT guest_comment_id FROM runs WHERE id = ?').bind(runId).first<any>();
+    expect(run.guest_comment_id).toBe(301);
   });
 
   it('posts a verdict as a comment that says it is not a GitHub approval', async () => {

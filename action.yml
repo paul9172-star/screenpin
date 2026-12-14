@@ -7,10 +7,10 @@ branding:
 
 # Recommended: two jobs, so the PR's code (screenpin.config.*, its dependencies) never runs next to a secret.
 #   render  (after checkout with fetch-depth: 0 and installing deps; no secrets, contents: read)
-#     - uses: paul9172-star/screenpin@main
+#     - uses: paul9172-star/screenpin@v1
 #       with: { mode: render }
 #   publish (needs: render; no checkout of the PR, pull-requests: write)
-#     - uses: paul9172-star/screenpin@main
+#     - uses: paul9172-star/screenpin@v1
 #       with:
 #         mode: publish
 #         viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
@@ -71,9 +71,14 @@ runs:
     # mode all runs render then publish in one job: the tokens are never in the env while the PR's code runs,
     # but the PR's code shares this job's files and runner, so two jobs (render/publish) are still safer.
     - name: One-job mode notice
-      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'all' && inputs.upload-token != ''
+      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'all'
       shell: bash
-      run: echo "::notice::mode all은 PR 코드와 업로드 토큰이 같은 job에서 돕니다. render/publish 두 job으로 나누는 것을 권장합니다 (README 참고)"
+      run: echo "::notice::mode all은 PR 코드와 토큰이 같은 job에서 돕니다. render/publish 두 job으로 나누는 것을 권장합니다 (README 참고)"
+
+    - name: One-job mode warning (public repository)
+      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'all' && github.event.repository.private == false
+      shell: bash
+      run: echo "::warning::공개 레포에서 mode all을 쓰고 있습니다. PR 코드가 토큰이 있는 job의 파일을 바꿀 수 있으니 render/publish 두 job으로 나누세요 (README 참고)"
 
     - name: Render changed screens (no secrets)
       if: startsWith(github.event_name, 'pull_request') && (inputs.mode == 'render' || inputs.mode == 'all')

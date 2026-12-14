@@ -8,6 +8,6 @@ npx screenpin doctor    # 실행 환경 점검
 npx screenpin run --base origin/main --dry-run
 ```
 
-GitHub Actions에서는 `paul9172-star/screenpin@main` Action으로 씁니다. 자세한 내용은 [저장소 README](https://github.com/paul9172-star/screenpin#readme)를 보세요.
+GitHub Actions에서는 `paul9172-star/screenpin@v1` Action으로 씁니다. 자세한 내용은 [저장소 README](https://github.com/paul9172-star/screenpin#readme)를 보세요.
 
 Node.js 20 이상, 렌더 확인에는 Chrome(또는 `SCREENPIN_CHROME`에 지정한 Chromium)이 필요합니다.

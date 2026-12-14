@@ -10,7 +10,7 @@ import { layoutProviders, loadProject } from '@screenpin/bundler';
  * Existing files are left alone unless --force.
  */
 
-export const ACTION_REF = 'paul9172-star/screenpin@main';
+export const ACTION_REF = 'paul9172-star/screenpin@v1';
 const UI_DIRS = ['app', 'src', 'pages', 'components', 'ui', 'design-system', 'features', 'views', 'screens', 'lib'];
 
 export type WorkflowInput = {

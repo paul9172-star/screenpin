@@ -36,7 +36,7 @@ npx screenpin init --root apps/web # 모노레포면 앱 폴더를 지정
 - uses: actions/setup-node@v4
   with: { node-version: 22, cache: npm }
 - run: npm ci --ignore-scripts
-- uses: paul9172-star/screenpin@main
+- uses: paul9172-star/screenpin@v1
   with:
     viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
     upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
@@ -93,6 +93,10 @@ export default function Decorator({ children, state }: { children: React.ReactNo
 ```
 
 PR 코멘트에 "🧩 단독 렌더 불가"나 "⚠️ 스타일 미적용 의심"이 나오면 이 파일로 해결할 수 있습니다.
+
+## 호스팅 뷰어
+
+`apps/viewer`는 Cloudflare Workers·R2·D1로 도는 뷰어입니다. `--upload <뷰어 주소>`(또는 `SCREENPIN_VIEWER_URL`)와 `SCREENPIN_UPLOAD_TOKEN`을 주면 결과를 올리고, PR 코멘트에 뷰어 링크를 답니다. 뷰어에서 상태 5종·모바일을 바꿔 보고, 화면에 핀을 찍어 코멘트를 남기면 PR 댓글로도 달립니다(멤버 핀은 하나씩, 게스트 핀은 실행마다 요약 댓글 하나에 모아서 수정합니다). 링크 만료는 기본 30일이고 `--link-days <n>`·`--link-hours <n>`으로 실행마다 줄일 수 있으며, `SCREENPIN_LINK_PASSWORD` 환경변수를 주면 링크를 열 때 비밀번호를 한 번 묻습니다(게스트 링크에도 같은 비밀번호가 적용되고, 비밀번호는 해시로만 저장됩니다). 배포 방법은 [`docs/DEPLOY.md`](docs/DEPLOY.md)를 보세요.
 
 ## 가짜 데이터는 어디서 오나요
 

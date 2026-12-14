@@ -33,7 +33,7 @@ npx wrangler d1 create screenproof
 두 번째 명령이 출력하는 `database_id` 값을 복사해서 `wrangler.toml`의 `REPLACE_WITH_D1_DATABASE_ID` 자리에 붙여 넣습니다.
 (이 값은 비밀이 아니라 커밋해도 됩니다. 커밋하지 않으면 나중에 `git pull` 때 충돌이 날 수 있어요.)
 
-그다음 테이블을 만듭니다. `migrations/` 안의 파일(0001, 0002)이 순서대로 모두 적용됩니다.
+그다음 테이블을 만듭니다. `migrations/` 안의 파일이 순서대로 모두 적용됩니다. 이미 배포한 뷰어를 업데이트할 때도 새 마이그레이션이 있으면 `wrangler deploy`보다 먼저 이 명령을 다시 실행하세요.
 
 ```bash
 npx wrangler d1 migrations apply screenproof --remote
@@ -101,7 +101,7 @@ npx screenpin init --root apps/web # 모노레포면 앱 폴더
 npx screenpin init --dry-run       # 쓰지 않고 내용만 보기
 ```
 
-- `.github/workflows/screenpin.yml`: PR마다 Screenpin Action(`paul9172-star/screenpin@main`)을 돌립니다
+- `.github/workflows/screenpin.yml`: PR마다 Screenpin Action(`paul9172-star/screenpin@v1`)을 돌립니다
 - `screenpin.config.ts`: 자동 감지 결과를 주석으로 적은 설정 초안 (모두 선택 항목, 필요 없으면 지워도 됨)
 
 npm 패키지를 아직 올리지 않았다면 [`docs/workflows/screenpin.yml`](workflows/screenpin.yml)을 복사해도 같습니다 (npm, Node 22, `app/`·`src/`·`design-system/` 기준).

@@ -1,5 +1,12 @@
 import type { Env } from './env';
-import { pinCommentBody, postPrComment, verdictCommentBody } from './github';
+import {
+  GitHubApiError,
+  guestPinSummaryBody,
+  pinCommentBody,
+  postPrComment,
+  updatePrComment,
+  verdictCommentBody,
+} from './github';
 import { canComment, commentToken } from './githubApp';
 import { LIMITS, type Limit, clientOf, deleteRun, hit } from './limits';
 import { type Scope, type TokenClaims, inSeconds, safeEqual, signToken, verifyToken } from './token';
@@ -15,7 +22,7 @@ import { viewerPage } from './ui/page';
  *   GET  /a/:id/<path>?t=                file           artifact, sandboxed by CSP (opaque origin)
  *   GET  /api/runs/:id/pins?t=           member|guest
  *   POST /api/runs/:id/pins?t=           member|guest   → also posted to the PR when a GitHub App or GITHUB_TOKEN is set
- *                                                       (guest pins: up to LIMITS.guestPinPostDay a day, then viewer only)
+ *                                                       (guest pins fold into one summary comment per run, up to LIMITS.guestPinPostDay a day, then viewer only)
  *   GET  /api/runs/:id/guest-links?t=    member         → { links }
  *   POST /api/runs/:id/guest-links?t=    member         { days?, name? } → { id, url, days }
  *   DELETE /api/runs/:id/guest-links/:g  member         revoke: the link stops working at once
@@ -108,6 +115,7 @@ type RunRow = {
   expires_at: number;
   password_hash?: string | null;
   password_salt?: string | null;
+  guest_comment_id?: number | null;
 };
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -421,16 +429,73 @@ export function createHandler(deps: Deps = {}) {
             try {
               const token = (await commentToken(env, run.repo, fetchImpl, now()))!;
               const link = `${(await guestLink(env, req, runId, ttlDays(env), { kind: 'pr' })).url}#c=${encodeURIComponent(component)}&s=${state}&pin=${id}`;
-              const commentId = await postPrComment(
-                token,
-                run.repo,
-                run.pr,
-                pinCommentBody({ component, state, viewport, x, y, body, author, authorKind: kind }, run.sha, link),
-                fetchImpl,
-              );
-              await env.DB.prepare("UPDATE pins SET sync_state = 'synced', github_comment_id = ? WHERE id = ?")
-                .bind(commentId, id)
-                .run();
+              if (kind === 'member') {
+                const commentId = await postPrComment(
+                  token,
+                  run.repo,
+                  run.pr,
+                  pinCommentBody({ component, state, viewport, x, y, body, author, authorKind: kind }, run.sha, link),
+                  fetchImpl,
+                );
+                await env.DB.prepare("UPDATE pins SET sync_state = 'synced', github_comment_id = ? WHERE id = ?")
+                  .bind(commentId, id)
+                  .run();
+              } else {
+                // Guest pins edit one shared summary comment per run instead of posting a bot
+                // comment each: the PR link is guest-scoped, so anyone who can see the PR could
+                // otherwise flood it. Edits send no new notification.
+                const { results: recent } = await env.DB.prepare(
+                  "SELECT component_id, state, viewport, x, y, body, author FROM pins WHERE run_id = ? AND author_kind = 'guest' ORDER BY created_at DESC, rowid DESC LIMIT 10",
+                )
+                  .bind(runId)
+                  .all<{
+                    component_id: string;
+                    state: string;
+                    viewport: number;
+                    x: number;
+                    y: number;
+                    body: string;
+                    author: string;
+                  }>();
+                const total = await env.DB.prepare(
+                  "SELECT COUNT(*) AS n FROM pins WHERE run_id = ? AND author_kind = 'guest'",
+                )
+                  .bind(runId)
+                  .first<{ n: number }>();
+                const summary = guestPinSummaryBody(
+                  recent.map((r) => ({
+                    component: r.component_id,
+                    state: r.state,
+                    viewport: r.viewport,
+                    x: r.x,
+                    y: r.y,
+                    body: r.body,
+                    author: r.author,
+                    authorKind: 'guest' as const,
+                  })),
+                  Number(total?.n ?? recent.length),
+                  run.sha,
+                  link,
+                );
+                let commentId = run.guest_comment_id ?? null;
+                if (commentId) {
+                  try {
+                    await updatePrComment(token, run.repo, commentId, summary, fetchImpl);
+                  } catch (e) {
+                    if (!(e instanceof GitHubApiError) || e.status !== 404) throw e;
+                    commentId = null; // summary comment was deleted; recreate it below
+                  }
+                }
+                if (!commentId) {
+                  commentId = await postPrComment(token, run.repo, run.pr, summary, fetchImpl);
+                  await env.DB.prepare('UPDATE runs SET guest_comment_id = ? WHERE id = ?')
+                    .bind(commentId, runId)
+                    .run();
+                }
+                // github_comment_id stays null on guest pins: the summary id lives on the run,
+                // and pins.github_comment_id is UNIQUE.
+                await env.DB.prepare("UPDATE pins SET sync_state = 'synced' WHERE id = ?").bind(id).run();
+              }
               sync = 'synced';
             } catch {
               await env.DB.prepare("UPDATE pins SET sync_state = 'failed' WHERE id = ?").bind(id).run();

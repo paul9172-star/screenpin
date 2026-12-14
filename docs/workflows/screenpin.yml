@@ -39,7 +39,7 @@ jobs:
           cache: npm
       - name: Install dependencies (no lifecycle scripts)
         run: npm ci --ignore-scripts
-      - uses: paul9172-star/screenpin@main
+      - uses: paul9172-star/screenpin@v1
         with:
           mode: render
 
@@ -52,7 +52,7 @@ jobs:
       contents: read
       pull-requests: write # PR 코멘트
     steps:
-      - uses: paul9172-star/screenpin@main
+      - uses: paul9172-star/screenpin@v1
         with:
           mode: publish
           viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}

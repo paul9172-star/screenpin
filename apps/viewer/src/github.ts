@@ -55,7 +55,45 @@ export function verdictCommentBody(
   ].join('\n');
 }
 
-/** POST an issue comment on the PR; returns the comment id. Throws on HTTP errors. */
+/**
+ * Guest pins share one summary comment per run (created once, then edited in place) so a public PR
+ * link cannot flood the PR with bot comments. `pins` are the most recent ones, newest first.
+ */
+export function guestPinSummaryBody(pins: PinForComment[], total: number, sha: string, link: string): string {
+  const preview = (s: string) => {
+    const flat = s.trim().replace(/\s+/g, ' ');
+    return esc(flat.length > 120 ? `${flat.slice(0, 120)}…` : flat);
+  };
+  return [
+    `📍 **게스트 핀 ${total}개** (guest, via Screenpin)`,
+    '',
+    ...pins.map(
+      (pin) =>
+        `- **${esc(pin.author)}** · \`${esc(pin.component)}\` · ${STATE_KO[pin.state] ?? pin.state} · ${pin.viewport}px — ${preview(pin.body)}`,
+    ),
+    '',
+    `<sub>${total > pins.length ? `최근 ${pins.length}개만 표시 · ` : ''}sha=${sha.slice(0, 7)} · [뷰어에서 보기](${link})</sub>`,
+  ].join('\n');
+}
+
+export class GitHubApiError extends Error {
+  constructor(
+    readonly status: number,
+    detail: string,
+  ) {
+    super(`GitHub ${status}: ${detail}`);
+  }
+}
+
+const githubHeaders = (token: string) => ({
+  authorization: `Bearer ${token}`,
+  accept: 'application/vnd.github+json',
+  'content-type': 'application/json',
+  'user-agent': 'screenproof-viewer',
+  'x-github-api-version': '2022-11-28',
+});
+
+/** POST an issue comment on the PR; returns the comment id. Throws GitHubApiError on HTTP errors. */
 export async function postPrComment(
   token: string,
   repo: string,
@@ -65,15 +103,25 @@ export async function postPrComment(
 ): Promise<number> {
   const res = await fetchImpl(`https://api.github.com/repos/${repo}/issues/${pr}/comments`, {
     method: 'POST',
-    headers: {
-      authorization: `Bearer ${token}`,
-      accept: 'application/vnd.github+json',
-      'content-type': 'application/json',
-      'user-agent': 'screenpin-viewer',
-      'x-github-api-version': '2022-11-28',
-    },
+    headers: githubHeaders(token),
     body: JSON.stringify({ body }),
   });
-  if (!res.ok) throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw new GitHubApiError(res.status, (await res.text()).slice(0, 200));
   return ((await res.json()) as { id: number }).id;
+}
+
+/** PATCH an existing issue comment in place (no new notification). Throws GitHubApiError on HTTP errors. */
+export async function updatePrComment(
+  token: string,
+  repo: string,
+  commentId: number,
+  body: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const res = await fetchImpl(`https://api.github.com/repos/${repo}/issues/comments/${commentId}`, {
+    method: 'PATCH',
+    headers: githubHeaders(token),
+    body: JSON.stringify({ body }),
+  });
+  if (!res.ok) throw new GitHubApiError(res.status, (await res.text()).slice(0, 200));
 }
