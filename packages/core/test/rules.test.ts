@@ -161,6 +161,32 @@ describe('render signals', () => {
       ['longtext-overflow', 'longText'],
     ]);
   });
+
+  it('turns layout anomalies into findings with evidence', () => {
+    const f = check('export function B({ title }: { title: string }) { return <h1>{title}</h1>; }', {
+      render: [
+        {
+          state: 'longText',
+          status: 'ok',
+          layout: [
+            { kind: 'overlap', detail: 'p "제목…" ↔ span "가격"', count: 1 },
+            { kind: 'text-clipped', detail: 'div "설명…" (내용 48px > 높이 24px)', count: 5 },
+            { kind: 'zero-size', detail: 'button "결제하기" (0×0px)', count: 1 },
+          ],
+        },
+        { state: 'default', status: 'ok', layout: [{ kind: 'offscreen', detail: 'a "더보기" (왼쪽 32px 잘림)' }] },
+      ],
+    });
+    expect(f.map((x) => [x.id, x.severity, x.state])).toEqual([
+      ['layout-overlap', 'medium', 'longText'],
+      ['layout-text-clipped', 'medium', 'longText'],
+      ['layout-zero-size', 'high', 'longText'],
+      ['layout-offscreen', 'medium', 'default'],
+    ]);
+    expect(f[0]!.title).toContain('긴 글');
+    expect(f[1]!.evidence).toContain('외 2건');
+    expect(f.every((x) => x.source === 'render')).toBe(true);
+  });
 });
 
 describe('rankFindings', () => {
@@ -171,57 +197,5 @@ describe('rankFindings', () => {
     const ranked = rankFindings(f, 1);
     expect(ranked).toHaveLength(1);
     expect(ranked[0]!.severity).toBe('high');
-  });
-});
-
-describe('pilot false positives (pm-job-dashboard)', () => {
-  it('counts nested text as a button label', () => {
-    expect(
-      ids(`export function Row({ company, onToggle }: { company: string; onToggle: () => void }) {
-  return <button type="button" onClick={onToggle}><svg /><span className="truncate">{company}</span></button>;
-}`),
-    ).not.toContain('aria-label-icon-only');
-    expect(
-      ids(`export function X({ onClose }: { onClose: () => void }) {
-  return <button type="button" onClick={onClose}><svg /><span className="sr-only">닫기</span></button>;
-}`),
-    ).not.toContain('aria-label-icon-only');
-    // an icon wrapped in a span is still icon-only
-    expect(
-      ids(`export function Y({ onClose }: { onClose: () => void }) {
-  return <button type="button" onClick={onClose}><span className={"i"}><svg /></span></button>;
-}`),
-    ).toContain('aria-label-icon-only');
-  });
-
-  it('does not ask for a CTA on an inline notice or a "please wait" message', () => {
-    expect(
-      ids(`export function Detail({ duties, reading }: { duties: string[]; reading: boolean }) {
-  return <div><ul>{duties.map((d) => <li key={d}>{d}</li>)}</ul>{!reading && !duties.length && <p>요강이 아직 없어요</p>}</div>;
-}`),
-    ).not.toContain('empty-no-cta');
-    expect(
-      ids(`export function W({ items }: { items: string[] }) {
-  if (items.length) return null;
-  return <p>목록을 불러오는 중입니다. 잠시 후 다시 열어 보세요.</p>;
-}`),
-    ).not.toContain('empty-no-cta');
-  });
-
-  it('treats a bare total as a count, not money', () => {
-    expect(ids('export function T({ total }: { total: number }) { return <p>{total}개</p>; }')).not.toContain(
-      'number-no-locale',
-    );
-    expect(
-      ids('export function T({ totalPrice }: { totalPrice: number }) { return <p>{totalPrice}원</p>; }'),
-    ).toContain('number-no-locale');
-  });
-
-  it('suggests without shopping-mall examples', () => {
-    const all = check(`export function E({ items }: { items: string[] }) {
-  if (items.length) return null;
-  return <section><button type="button"><svg /></button><p>비었어요</p></section>;
-}`);
-    for (const f of all) expect(f.suggestion).not.toMatch(/장바구니|상품/);
   });
 });

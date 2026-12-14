@@ -279,6 +279,48 @@ export function C() { useQuery({ queryKey: ['x'] }); useRouter(); return <p/> }`
     expect(classify(p.getSourceFileOrThrow('/src/B.tsx')).kind).toBe('needs_app_shell');
   });
 
+  it('explains which server-only API blocks rendering, not just a label', () => {
+    const headers = project({
+      '/src/p.tsx': "import { cookies, headers } from 'next/headers';\nexport function P() { return <p/> }",
+    }).getSourceFileOrThrow('/src/p.tsx');
+    const cls = classify(headers);
+    expect(cls.reason).toBe('next/headers');
+    expect(cls.detail).toContain('`cookies`');
+    expect(cls.detail).toContain('`headers`');
+    expect(cls.detail).toContain('props로 받는 표시 컴포넌트');
+
+    const node = project({
+      '/src/p.tsx': "import { readFileSync } from 'node:fs';\nexport function P() { return <p/> }",
+    }).getSourceFileOrThrow('/src/p.tsx');
+    expect(classify(node).detail).toContain('`fs`에서 `readFileSync`');
+    expect(classify(node).detail).toContain('파일 시스템 접근');
+
+    const rsc = project({ '/src/p.tsx': 'export default async function Page() { return <p/> }' }).getSourceFileOrThrow(
+      '/src/p.tsx',
+    );
+    expect(classify(rsc).detail).toContain('`Page`는 async 서버 컴포넌트');
+
+    const prisma = project({
+      '/src/p.tsx':
+        "import { PrismaClient } from '@prisma/client';\nconst db = new PrismaClient();\nexport function P() { return <p/> }",
+    }).getSourceFileOrThrow('/src/p.tsx');
+    expect(classify(prisma).detail).toContain('new PrismaClient()');
+  });
+
+  it('traces the import chain in the indirect fallback detail', () => {
+    const p = project({
+      '/src/lib/sites.ts': "import { readFileSync } from 'fs';\nexport const sites = () => readFileSync('x', 'utf8');",
+      '/src/lib/index.ts': "import { sites } from './sites';\nexport const all = sites;",
+      '/src/SitesPage.tsx':
+        "import { all } from '@/lib/index';\nexport function SitesPage() { return <p>{String(all)}</p> }",
+    });
+    const cls = classify(p.getSourceFileOrThrow('/src/SitesPage.tsx'), { root: '/' });
+    expect(cls.kind).toBe('needs_app_shell');
+    expect(cls.detail).toContain('src/lib/sites.ts');
+    expect(cls.detail).toContain('`readFileSync`');
+    expect(cls.detail).toContain('import 경로: src/SitesPage.tsx → src/lib/index.ts → src/lib/sites.ts');
+  });
+
   it('calls a plain component isolatable', () => {
     const sf = project({ '/src/B.tsx': 'export function B() { return <b/> }' }).getSourceFileOrThrow('/src/B.tsx');
     expect(classify(sf).kind).toBe('isolatable');
@@ -341,87 +383,5 @@ describe('schema size', () => {
     });
     const [c] = findCandidates(p.getSourceFileOrThrow('/src/E.tsx'), [{ start: 1, end: 1 }]);
     expect((propsSchema(c!.fn) as any).properties.error.properties.message).toEqual({ type: 'string' });
-  });
-});
-
-describe('fetchEndpoints', () => {
-  it('reads the response type of GET requests and skips mutations and untyped calls', async () => {
-    const { Project } = await import('ts-morph');
-    const { fetchEndpoints } = await import('../src');
-    const p = new Project({ useInMemoryFileSystem: true, compilerOptions: { strict: true, jsx: 4 } });
-    const sf = p.createSourceFile(
-      'Dash.tsx',
-      `type Job = { id: string; title: string };
-type Payload = { jobs: Job[]; total: number };
-export function Dash() {
-  async function load(q: string) {
-    const res = await fetch(\`/api/jobs?\${q}\`);
-    const json = (await res.json()) as Payload & { error?: string };
-    return json;
-  }
-  async function save() {
-    await fetch('/api/jobs/state', { method: 'POST', body: '{}' });
-  }
-  async function other() {
-    const r = await fetch('/api/untyped');
-    return r.json();
-  }
-  async function typedVar() {
-    const r = await fetch('/api/me');
-    const me: { name: string } = await r.json();
-    return me;
-  }
-  return null;
-}`,
-    );
-    const eps = fetchEndpoints(sf);
-    expect(eps.map((e) => e.prefix)).toEqual(['/api/jobs', '/api/me']);
-    expect(eps[0]!.schema.properties?.jobs?.type).toBe('array');
-  });
-});
-
-describe('fetchEndpoints across modules', () => {
-  it('follows hooks and fetchers into project files, by call or by reference', async () => {
-    const { Project } = await import('ts-morph');
-    const { fetchEndpoints } = await import('../src');
-    const p = new Project({ useInMemoryFileSystem: true, compilerOptions: { strict: true, jsx: 4 } });
-    p.createSourceFile(
-      '/src/api.ts',
-      `export type Job = { id: string; title: string };
-export async function getJobs(): Promise<Job[]> {
-  const r = await fetch('/api/jobs');
-  return r.json();
-}
-export async function getMe() {
-  const r = await fetch('/api/me');
-  return (await r.json()) as { name: string };
-}`,
-    );
-    p.createSourceFile(
-      '/src/hooks.ts',
-      `import { getJobs } from './api';
-declare function useQuery<T>(o: { queryKey: string[]; queryFn: () => Promise<T> }): { data?: T };
-export function useJobs() { return useQuery({ queryKey: ['jobs'], queryFn: getJobs }); }`,
-    );
-    const sf = p.createSourceFile(
-      '/src/List.tsx',
-      `import { useJobs } from './hooks';
-import { getMe } from './api';
-declare function useSWR<T>(key: string, f: (u: string) => Promise<T>): { data?: T };
-declare function useQuery<T>(o: { queryKey: unknown[]; queryFn: () => Promise<T> }): { data?: T };
-type Stats = { open: number; closed: number };
-type Item = { id: string; price: number };
-export function List() {
-  const { data } = useJobs();
-  const me = getMe();
-  const s = useSWR<Stats>('/api/stats', (u) => fetch(u).then((r) => r.json()));
-  const cartId = 'c1';
-  const cart = useQuery<Item[]>({ queryKey: ['cart'], queryFn: () => fetch(\`/api/cart/\${cartId}\`).then((r) => r.json()) });
-  return null;
-}`,
-    );
-    const eps = fetchEndpoints(sf);
-    expect(eps.map((e) => e.prefix).sort()).toEqual(['/api/cart', '/api/jobs', '/api/me', '/api/stats']);
-    expect(eps.find((e) => e.prefix === '/api/jobs')!.schema.type).toBe('array');
   });
 });

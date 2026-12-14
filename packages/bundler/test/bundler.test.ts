@@ -14,6 +14,7 @@ import {
   readJsonLoose,
   rewriteNextFont,
   serverActionStub,
+  serverOnlyDetail,
   tsconfigAliases,
   tsconfigBaseUrl,
   viteEnvKeys,
@@ -143,7 +144,7 @@ describe('writeHarness', () => {
     expect(main).toContain('createRoot');
     expect(main).toContain('globals.css');
     expect(fs.existsSync(path.join(dir, 'next-navigation.tsx'))).toBe(true);
-    expect(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')).toContain('<title>A · Screenpin</title>');
+    expect(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')).toContain('<title>A · Screenproof</title>');
     const states = JSON.parse(fs.readFileSync(path.join(dir, '__states.json'), 'utf8'));
     expect(states.order).toEqual(['default', 'loading', 'empty', 'error', 'longText']);
     expect(main).toContain('e.source !== window.parent');
@@ -165,13 +166,78 @@ describe('env stub', () => {
     new Function('globalThis', code)(g);
     expect(g.process.env.NEXT_PUBLIC_APP_URL).toBe('http://localhost:3000');
     expect(g.process.env.NEXT_PUBLIC_CONTACT_EMAIL).toBe('user@example.com');
-    expect(g.process.env.NEXT_PUBLIC_KEY).toBe('screenpin-placeholder');
+    expect(g.process.env.NEXT_PUBLIC_KEY).toBe('screenproof-placeholder');
     expect(g.process.env.SKIP_ENV_VALIDATION).toBe('1');
     expect(g.process.env.DATABASE_URL).toBeUndefined();
     expect('NEXT_PUBLIC_X' in g.process.env).toBe(true);
     // dotenv/config and friends read these at import time
     expect(g.process.argv).toEqual([]);
     expect(g.process.cwd()).toBe('/');
+  });
+});
+
+describe('api fixture stub', () => {
+  it('answers fetch, XHR(axios), tRPC and Supabase with inferred payloads in data mode', async () => {
+    const dir = tmp({ 'package.json': '{}', 'src/A.tsx': 'export function A() { return null; }' });
+    const out = path.join(dir, '.h');
+    const states: any = {
+      fixtures: {
+        default: {
+          props: {},
+          fetch: 'data',
+          api: [
+            { kind: 'axios', match: '/api/users', shape: 'paged', fields: ['name'] },
+            { kind: 'trpc', match: 'post.list', shape: 'list', fields: ['title'] },
+            { kind: 'supabase', match: 'posts', shape: 'list', fields: ['title'] },
+          ],
+        },
+      },
+      coverage: [],
+    };
+    writeHarness(
+      out,
+      { file: path.join(dir, 'src/A.tsx'), exportName: 'A', displayName: 'A' },
+      loadProject(dir),
+      states,
+    );
+    const src = fs.readFileSync(path.join(out, '_env.ts'), 'utf8');
+    const { code } = await transformWithEsbuild(src, '_env.ts', { loader: 'ts' });
+    const g: any = {};
+    new Function('globalThis', 'Headers', 'TextEncoder', code)(g, Headers, TextEncoder);
+    g.__SP_FETCH__ = 'data';
+
+    // axios 패턴: paged 형태
+    const users = await (await g.fetch('/api/users')).json();
+    expect(users.items).toHaveLength(3);
+    expect(users.total).toBe(3);
+    // 패턴 없는 fetch: 배열이면서 items/total도 읽히는 하이브리드
+    const hybrid = await (await g.fetch('/api/products')).json();
+    expect(hybrid.map((x: any) => x.title)).toHaveLength(3);
+    expect(hybrid.items).toHaveLength(3);
+    expect(hybrid.total).toBe(3);
+    // tRPC 봉투와 batch
+    const trpc = await (await g.fetch('/api/trpc/post.list?input=%7B%7D')).json();
+    expect(trpc.result.data).toHaveLength(3);
+    const batch = await (await g.fetch('/api/trpc/post.list?batch=1')).json();
+    expect(batch[0].result.data).toHaveLength(3);
+    // Supabase PostgREST 행 배열 + auth user
+    const rows = await (await g.fetch('https://x.supabase.co/rest/v1/posts?select=*')).json();
+    expect(rows).toHaveLength(3);
+    const user = await (await g.fetch('https://x.supabase.co/auth/v1/user')).json();
+    expect(user.email).toBe('minsu.kim@example.com');
+    // XHR (axios 기본 어댑터)
+    const xhrBody: any = await new Promise((resolve) => {
+      const xhr = new g.XMLHttpRequest();
+      xhr.open('get', '/api/users');
+      xhr.onloadend = () => resolve(JSON.parse(xhr.responseText));
+      xhr.send();
+    });
+    expect(xhrBody.items).toHaveLength(3);
+    // empty / reject 모드 유지
+    g.__SP_FETCH__ = 'empty';
+    expect(await (await g.fetch('/api/users')).json()).toMatchObject({ items: [], total: 0 });
+    g.__SP_FETCH__ = 'reject';
+    await expect(g.fetch('/api/users')).rejects.toThrow('Failed to fetch');
   });
 });
 
@@ -339,23 +405,55 @@ describe('fallbackHtml', () => {
     expect(html).toContain('a=1&amp;b=2');
     expect(html).not.toMatch(/<script/i);
   });
+
+  it('shows the concrete server-only cause when a detail is given', () => {
+    const html = fallbackHtml({
+      componentName: 'SitesPage',
+      file: 'src/SitesPage.tsx',
+      code: 'E_SERVER_ONLY',
+      reason: '서버에서만 도는 코드라 앱 없이 그릴 수 없어요. (간접: src/lib/sites.ts (Node API import))',
+      detail: '`src/lib/sites.ts`가 Node 전용 API `readFileSync` <파일 읽기>를 가져옵니다.',
+    });
+    expect(html).toContain('class="detail"');
+    expect(html).toContain('readFileSync');
+    expect(html).toContain('&lt;파일 읽기&gt;');
+    // detail이 없으면 구체 사유 박스도 없다
+    expect(fallbackHtml({ componentName: 'A', file: 'a.tsx', code: 'E_BUILD_FAIL', reason: 'x' })).not.toContain(
+      'class="detail"',
+    );
+  });
 });
 
-describe('screenpin.config', () => {
+describe('serverOnlyDetail', () => {
+  it('names the file and Node API from a Vite browser-external error', () => {
+    const detail = serverOnlyDetail(
+      'src/lib/sites.ts (1:9): "readFileSync" is not exported by "__vite-browser-external"',
+    );
+    expect(detail).toContain('`src/lib/sites.ts`');
+    expect(detail).toContain('`readFileSync`');
+    expect(detail).toContain('파일 읽기');
+  });
+
+  it('returns undefined for unrelated build errors', () => {
+    expect(serverOnlyDetail('Could not resolve "lucide-react"')).toBeUndefined();
+  });
+});
+
+describe('screenproof.config', () => {
   it('loads a TypeScript config and applies css, decorator, env and mocks to the harness', async () => {
     const dir = tmp({
       'package.json': '{}',
       'styles/app.css': 'body{}',
-      'screenpin/decorator.tsx': 'export default function D({ children }: any) { return children; }',
-      'screenpin/api.ts': 'export const getUser = () => ({ name: "x" });',
+      'screenproof/decorator.tsx': 'export default function D({ children }: any) { return children; }',
+      'screenproof/api.ts': 'export const getUser = () => ({ name: "x" });',
       'src/A.tsx': 'export function A() { return null; }',
-      'screenpin.config.ts': `import { defineConfig } from 'screenpin';
+      'screenproof.config.ts': `import { defineConfig } from 'screenproof';
 const env: Record<string, string> = { NEXT_PUBLIC_API_URL: 'https://api.test', VITE_FLAG: 'on' };
 export default defineConfig({
   css: './styles/app.css',
-  decorator: './screenpin/decorator.tsx',
+  decorator: './screenproof/decorator.tsx',
   env,
-  mocks: { '@/lib/api': './screenpin/api.ts' },
+  mocks: { '@/lib/api': './screenproof/api.ts' },
   exclude: ['src/legacy/**'],
 });`,
     });
@@ -365,7 +463,7 @@ export default defineConfig({
     expect(loaded.exclude[0]!.test('src/legacy/old/Thing.tsx')).toBe(true);
     expect(loaded.exclude[0]!.test('src/Thing.tsx')).toBe(false);
     expect('@/lib/api'.replace(loaded.mocks[0]!.find, loaded.mocks[0]!.replacement)).toBe(
-      path.join(dir, 'screenpin/api.ts'),
+      path.join(dir, 'screenproof/api.ts'),
     );
 
     const ctx = loadProject(dir);

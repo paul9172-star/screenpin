@@ -10,9 +10,10 @@ import {
   loadProject,
   openBrowser,
   renderStates,
+  serverOnlyDetail,
   tsconfigPaths,
   writeFallback,
-} from '@screenpin/bundler';
+} from '@screenproof/bundler';
 import {
   type Candidate,
   type Classification,
@@ -28,12 +29,11 @@ import {
   changedFiles,
   changedRanges,
   classify,
-  envValue,
-  fetchEndpoints,
   findCandidates,
   findParent,
   generateStates,
   git,
+  inferApiMocks,
   isInside,
   literalHints,
   mergeBase,
@@ -46,7 +46,7 @@ import {
   runRules,
   toPosix,
   topLevel,
-} from '@screenpin/core';
+} from '@screenproof/core';
 import {
   type CommentComponent,
   GitHubApiError,
@@ -54,7 +54,7 @@ import {
   renderComment,
   renderNoUiComment,
   upsertComment,
-} from '@screenpin/github';
+} from '@screenproof/github';
 import { Project, type SourceFile, ts } from 'ts-morph';
 import { type CacheMeta, cacheKey, restore, store } from './cache';
 import { uploadRun } from './upload';
@@ -79,7 +79,7 @@ export type RunOptions = {
   /** reuse bundles of components unchanged since the last run (same PR), keyed by content */
   cacheDir?: string;
   previewUrl?: string;
-  /** hosted viewer API (apps/viewer); the upload token comes from SCREENPIN_UPLOAD_TOKEN */
+  /** hosted viewer API (apps/viewer); the upload token comes from SCREENPROOF_UPLOAD_TOKEN */
   upload?: string;
   /** open each bundle in headless Chrome and check every state (default true) */
   render?: boolean;
@@ -94,6 +94,8 @@ export type ManifestComponent = {
   status: 'ready' | 'fallback';
   classify: Classification['kind'];
   classify_reason: string;
+  /** 폴백 카드에 적힌 구체 사유 (어떤 서버 전용 API/패턴 때문인지) */
+  classify_detail?: string;
   providers: string[];
   changed_lines: number;
   file_level: boolean;
@@ -118,7 +120,7 @@ export type ManifestComponent = {
 
 export type Manifest = {
   schema_version: '1.0';
-  tool: { name: 'screenpin'; version: string };
+  tool: { name: '@screenproof/cli'; version: string };
   generated_at: string;
   repo_root: string;
   project_root: string;
@@ -204,7 +206,7 @@ async function runInner(o: RunOptions): Promise<number> {
   const headSha = resolveRef(head, repoTop);
   const mb = mergeBase(baseSha, headSha, repoTop);
 
-  log(`▸ screenpin ${VERSION}`);
+  log(`▸ @screenproof/cli ${VERSION}`);
   log(`▸ base ${short(baseSha)} → head ${short(headSha)} (merge-base ${short(mb)})`);
   if (projectRoot !== repoTop) log(`▸ project ${toPosix(path.relative(repoTop, projectRoot))}`);
 
@@ -238,7 +240,7 @@ async function runInner(o: RunOptions): Promise<number> {
     });
   const manifest: Manifest = {
     schema_version: '1.0',
-    tool: { name: 'screenpin', version: VERSION },
+    tool: { name: '@screenproof/cli', version: VERSION },
     generated_at: new Date().toISOString(),
     repo_root: repoTop,
     project_root: projectRoot,
@@ -292,7 +294,7 @@ async function runInner(o: RunOptions): Promise<number> {
   // workDir은 Vite가 대상 프로젝트의 node_modules를 해석할 수 있도록 항상 projectRoot 내부에 위치해야 함
   const workRoot = isInside(outRoot, projectRoot)
     ? path.join(outRoot, '.work')
-    : path.join(projectRoot, `.screenpin-work-${process.pid}`);
+    : path.join(projectRoot, `.screenproof-work-${process.pid}`);
 
   try {
     const built: ManifestComponent[] = [];
@@ -315,6 +317,7 @@ async function runInner(o: RunOptions): Promise<number> {
         status: 'fallback',
         classify: cls.kind,
         classify_reason: cls.reason,
+        classify_detail: cls.detail,
         providers: cls.providers,
         changed_lines: c.changedLines,
         file_level: c.fileLevel,
@@ -329,18 +332,24 @@ async function runInner(o: RunOptions): Promise<number> {
       };
       log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
       log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
-      const endpoints = fetchEndpoints(entry.sf);
-      const states = generateStates(m.props_schema, cls.providers, endpoints);
-      if (endpoints.length) log(`     ├ API mock: ${endpoints.map((e) => `${e.prefix} (${e.typeName})`).join(', ')}`);
+      const states = generateStates(m.props_schema, cls.providers, inferApiMocks(entry.sf.getFullText()));
       statesById.set(c.id, states);
       m.state_coverage = states.coverage;
 
       const cacheable = Boolean(cacheDir && ctx.reactVersion && cls.kind !== 'needs_app_shell');
       if (cacheable) m.cache_key = keyFor(c, entry.sf);
       const hit: CacheMeta | null = cacheable ? restore(cacheDir!, m.cache_key!, outDir) : null;
-      const fallback = (code: string, reason: string) => {
+      const fallback = (code: string, reason: string, detail?: string) => {
         m.error = { code, message: reason };
-        writeFallback(outDir, { componentName: c.displayName, file: rel, code, reason, previewUrl: o.previewUrl });
+        if (detail) m.classify_detail = detail;
+        writeFallback(outDir, {
+          componentName: c.displayName,
+          file: rel,
+          code,
+          reason,
+          detail,
+          previewUrl: o.previewUrl,
+        });
         m.bundle = { path: toPosix(path.relative(outRoot, path.join(outDir, 'index.html'))), bytes: 0, ms: 0 };
       };
 
@@ -348,7 +357,7 @@ async function runInner(o: RunOptions): Promise<number> {
         fallback('E_NOT_REACT', '프로젝트에서 react를 찾지 못했습니다 (v1은 React·Next.js만 지원)');
         log('     └ fallback: React 프로젝트가 아닙니다');
       } else if (cls.kind === 'needs_app_shell') {
-        fallback('E_SERVER_ONLY', `${ERROR_COPY.E_SERVER_ONLY} (${cls.reason})`);
+        fallback('E_SERVER_ONLY', `${ERROR_COPY.E_SERVER_ONLY} (${cls.reason})`, cls.detail);
         log('     └ fallback: 폴백 카드');
       } else if (hit) {
         m.status = 'ready';
@@ -376,7 +385,11 @@ async function runInner(o: RunOptions): Promise<number> {
           log(`     ├ states: ${cov}`);
           log(`     └ bundle ✓ ${(res.bytes / 1024).toFixed(0)} KB · ${(res.ms / 1000).toFixed(1)}s`);
         } else {
-          fallback(res.code, `${ERROR_COPY[res.code]} ${res.message}`.trim());
+          fallback(
+            res.code,
+            `${ERROR_COPY[res.code]} ${res.message}`.trim(),
+            res.code === 'E_SERVER_ONLY' ? serverOnlyDetail(res.message) : undefined,
+          );
           if (res.code === 'E_SERVER_ONLY') m.classify = 'needs_app_shell';
           log(`     └ bundle ✗ ${res.code} · ${res.message.slice(0, 120)}`);
         }
@@ -439,7 +452,7 @@ async function runInner(o: RunOptions): Promise<number> {
     }
     const workBase = isInside(outRoot, projectRoot)
       ? path.join(outRoot, '.work')
-      : path.join(projectRoot, `.screenpin-work-${process.pid}`);
+      : path.join(projectRoot, `.screenproof-work-${process.pid}`);
     for (const [k, wrap] of attempts.entries()) {
       const label = wrap.map((w) => (w.exportName === 'default' ? path.basename(w.from) : w.exportName)).join(' › ');
       const workDir = path.join(workBase, `${safeId(x.id)}-wrap${k}`);
@@ -581,7 +594,7 @@ async function runInner(o: RunOptions): Promise<number> {
 
   // hosted viewer: one link per run instead of "download the artifact zip". A failed upload never fails the run.
   let viewerUrl: string | undefined;
-  const uploadToken = envValue('UPLOAD_TOKEN');
+  const uploadToken = process.env.SCREENPROOF_UPLOAD_TOKEN;
   if (o.upload && uploadToken && manifest.components.length) {
     try {
       const up = await uploadRun({
@@ -600,7 +613,7 @@ async function runInner(o: RunOptions): Promise<number> {
     } catch (e) {
       log(`⚠ 뷰어 업로드를 건너뜁니다: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
     }
-  } else if (o.upload && !uploadToken) log('⚠ --upload에는 SCREENPIN_UPLOAD_TOKEN 환경변수가 필요합니다');
+  } else if (o.upload && !uploadToken) log('⚠ --upload에는 SCREENPROOF_UPLOAD_TOKEN 환경변수가 필요합니다');
 
   if (o.comment || o.dryRun) {
     const runUrl =
@@ -681,7 +694,7 @@ async function runInner(o: RunOptions): Promise<number> {
         };
       }),
       version: VERSION,
-      issuesUrl: 'https://github.com/paul9172-star/screenpin/issues',
+      issuesUrl: 'https://github.com/screenproof/screenproof/issues',
     });
     fs.writeFileSync(path.join(outRoot, 'comment.md'), body);
     if (o.dryRun)

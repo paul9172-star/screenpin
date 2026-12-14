@@ -26,6 +26,8 @@ export type RenderSignal = {
   status: 'ok' | 'error' | 'blank';
   message?: string;
   overflowMobile?: boolean;
+  /** layout anomalies seen in this state (subset of bundler's LayoutIssue) */
+  layout?: { kind: 'overlap' | 'offscreen' | 'text-clipped' | 'zero-size'; detail: string; count?: number }[];
 };
 
 export type RuleContext = {
@@ -54,12 +56,9 @@ const NONEMPTY_COND = /^[\w$.?!()\]\[]*\.length(\s*>\s*0|\s*>=\s*1|\s*!==?\s*0)?
 const ERROR_COND = /\b(isError|error|err|isFailed|failed|hasError)\b/;
 const RECOVERY = /(refetch|retry|reset|reload|onRetry|다시|재시도|새로고침|고객센터)/;
 const LOADING_TEXT = /(isLoading|isPending|isFetching|\bloading\b|\bpending\b|Skeleton|Spinner|불러오는|로딩)/i;
-// `total` alone is usually a count (12900 results), so it needs a money word: totalPrice, totalAmount
-const MONEY = /\b\w*(price|amount|cost|salary|fee|balance)\w*\b/i;
+const MONEY = /\b\w*(price|amount|total|cost|salary|fee|balance)\w*\b/i;
 const FORMATTED = /(toLocaleString|format|Intl\.|toFixed|currency)/;
 const DESTRUCTIVE = /(삭제|탈퇴|해지|Delete|Remove)/;
-// a notice that says "wait" is progress, not a dead end: no next action is owed
-const WAIT_TEXT = /(중입니다|중이에요|중\.\.\.|중…|잠시 후|잠시만|기다려|곧 |loading|please wait)/i;
 
 const tagOf = (el: El) => el.getTagNameNode().getText();
 const isAction = (tag: string) => /^(button|a)$/.test(tag) || /(Button|Link)$/.test(tag);
@@ -95,8 +94,7 @@ function firstText(node: Node): string | undefined {
 }
 const rendersNothing = (node: Node) => /^\s*(\{?\s*return\s+null;?\s*\}?|null)\s*$/.test(node.getText());
 
-/** inline: `cond && <p/>` inside a larger view (a side notice, not the whole screen) */
-type Branch = { node: Node; at: Node; inline?: boolean };
+type Branch = { node: Node; at: Node };
 
 /** Branches that render when a list is empty: `if (!x.length) …`, `x.length ? A : B`, `!x.length && …`, early `if (x.length) return …`. */
 function emptyBranches(scope: Node): Branch[] {
@@ -120,7 +118,7 @@ function emptyBranches(scope: Node): Branch[] {
   }
   for (const b of scope.getDescendantsOfKind(SyntaxKind.BinaryExpression)) {
     if (b.getOperatorToken().getKind() !== SyntaxKind.AmpersandAmpersandToken) continue;
-    if (EMPTY_COND.test(b.getLeft().getText())) out.push({ node: b.getRight(), at: b, inline: true });
+    if (EMPTY_COND.test(b.getLeft().getText())) out.push({ node: b.getRight(), at: b });
   }
   return out;
 }
@@ -161,8 +159,7 @@ export function runRules(ctx: RuleContext): Finding[] {
         state: 'empty',
         suggestion: '목록이 0건일 때 이유와 다음 행동을 알려 주는 문구를 보여 주세요.',
       });
-    } else if (hasJsx(b.node) && !containsAction(b.node) && !b.inline && !WAIT_TEXT.test(b.node.getText())) {
-      // only a whole empty screen owes a next step; a small inline notice inside a filled view does not
+    } else if (hasJsx(b.node) && !containsAction(b.node)) {
       const t = firstText(b.node);
       add({
         id: 'empty-no-cta',
@@ -171,7 +168,7 @@ export function runRules(ctx: RuleContext): Finding[] {
         line: b.at.getStartLineNumber(),
         state: 'empty',
         evidence: t ? `"${t}" 다음에 버튼·링크가 없음` : undefined,
-        suggestion: '"새로 만들기", "필터 초기화"처럼 지금 할 수 있는 다음 행동을 버튼이나 링크로 보여 주세요.',
+        suggestion: '"상품 보러 가기"처럼 다음 행동 버튼이나 링크를 추가하세요.',
       });
     }
   }
@@ -207,7 +204,7 @@ export function runRules(ctx: RuleContext): Finding[] {
         line: b.at.getStartLineNumber(),
         state: 'error',
         evidence: t ? `"${t}"만 표시됨` : undefined,
-        suggestion: '"다시 시도" 버튼이나 도움말 링크를 함께 보여 주세요.',
+        suggestion: '"다시 시도" 버튼이나 고객센터 링크를 함께 보여 주세요.',
       });
     }
   }
@@ -278,17 +275,7 @@ export function runRules(ctx: RuleContext): Finding[] {
     const tag = tagOf(open);
     if (!(tag === 'button' || /Button$/.test(tag)) || hasSpread(open)) continue;
     const kids = el.getJsxChildren().filter((k) => !(Node.isJsxText(k) && !k.getText().trim()));
-    // text anywhere inside counts (<span>{company}</span>, <span className="sr-only">닫기</span>);
-    // expressions in attributes (className={…}) and ones that only hold JSX do not
-    const textual = kids.some(
-      (k) =>
-        (Node.isJsxText(k) && k.getText().trim()) ||
-        (Node.isJsxExpression(k) && !hasJsx(k)) ||
-        k.getDescendantsOfKind(SyntaxKind.JsxText).some((t) => t.getText().trim()) ||
-        k
-          .getDescendantsOfKind(SyntaxKind.JsxExpression)
-          .some((e) => !Node.isJsxAttribute(e.getParent()) && e.getExpression() && !hasJsx(e)),
-    );
+    const textual = kids.some((k) => Node.isJsxText(k) || Node.isJsxExpression(k));
     if (
       kids.length &&
       !textual &&
@@ -301,7 +288,7 @@ export function runRules(ctx: RuleContext): Finding[] {
         severity: 'high',
         title: '글자 없는 아이콘 버튼에 aria-label이 없습니다',
         line: open.getStartLineNumber(),
-        suggestion: '화면 낭독기가 읽을 수 있게 aria-label="메뉴 열기"처럼 버튼이 하는 일을 이름으로 붙이세요.',
+        suggestion: '화면 낭독기가 읽을 수 있게 aria-label="장바구니 열기"처럼 이름을 붙이세요.',
       });
     }
     const label = el
@@ -392,6 +379,49 @@ export function runRules(ctx: RuleContext): Finding[] {
         state: r.state,
         suggestion: 'truncate·line-clamp·break-words나 min-w-0으로 넘침을 처리하세요.',
       });
+    for (const issue of r.layout ?? []) {
+      const stateKo = STATE_KO[r.state] ?? r.state;
+      const evidence = issue.count && issue.count > 3 ? `${issue.detail} 외 ${issue.count - 3}건` : issue.detail;
+      const base = {
+        source: 'render' as const,
+        line: scope.getStartLineNumber(),
+        state: r.state,
+        evidence: evidence.slice(0, 160),
+      };
+      if (issue.kind === 'overlap')
+        add({
+          ...base,
+          id: 'layout-overlap',
+          severity: 'medium',
+          title: `${stateKo} 상태에서 글자가 서로 겹칩니다`,
+          suggestion:
+            '음수 마진·고정 높이·transform으로 겹친 곳이 없는지 확인하세요. 의도한 겹침이면 absolute 배치로 명시하세요.',
+        });
+      else if (issue.kind === 'offscreen')
+        add({
+          ...base,
+          id: 'layout-offscreen',
+          severity: 'medium',
+          title: `${stateKo} 상태에서 화면 밖으로 잘린 요소가 있습니다`,
+          suggestion: '잘린 부분은 스크롤로도 볼 수 없습니다. 너비·위치·overflow-x 설정을 확인하세요.',
+        });
+      else if (issue.kind === 'text-clipped')
+        add({
+          ...base,
+          id: 'layout-text-clipped',
+          severity: 'medium',
+          title: `${stateKo} 상태에서 글자가 잘려 보입니다`,
+          suggestion: '고정 높이를 풀거나, 의도한 줄임이면 말줄임(…)·line-clamp로 표시하세요.',
+        });
+      else if (issue.kind === 'zero-size')
+        add({
+          ...base,
+          id: 'layout-zero-size',
+          severity: 'high',
+          title: `${stateKo} 상태에서 누를 수 없는 버튼·링크가 있습니다 (크기 0)`,
+          suggestion: '너비·높이가 0이라 클릭할 수 없습니다. 내용이나 크기 지정이 빠졌는지 확인하세요.',
+        });
+    }
   }
 
   // one finding per rule and line

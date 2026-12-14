@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type ComponentStates, STATE_LABELS, UI_STATES, generateStates } from '@screenpin/core';
+import { type ComponentStates, STATE_LABELS, UI_STATES, generateStates } from '@screenproof/core';
 import type { ProjectContext } from './project';
 import { SHIM_FILES } from './shims';
 
@@ -20,10 +20,11 @@ export type HarnessStatesFile = {
   component: string;
   order: string[];
   labels: Record<string, string>;
-  fixtures: Record<string, { props: Record<string, unknown>; fetch: 'pending' | 'reject' | 'empty' }>;
+  fixtures: Record<
+    string,
+    { props: Record<string, unknown>; fetch: 'pending' | 'reject' | 'empty' | 'data'; api?: unknown[] }
+  >;
   coverage: { state: string; effective: boolean; reason: string }[];
-  /** the component's own GET requests answered from their declared response types (core fetchEndpoints) */
-  fetchMocks?: { prefix: string; responses: Record<string, unknown> }[];
 };
 
 /**
@@ -69,7 +70,7 @@ export function placeholderEnv(key: string): string {
   if (/PORT$/.test(key)) return '8080';
   if (/(URL|URI|ORIGIN|HOST|ENDPOINT)$/.test(key)) return 'http://localhost:3000';
   if (/EMAIL/.test(key)) return 'user@example.com';
-  return 'screenpin-placeholder';
+  return 'screenproof-placeholder';
 }
 
 export function statesFile(component: string, states: ComponentStates): HarnessStatesFile {
@@ -79,7 +80,6 @@ export function statesFile(component: string, states: ComponentStates): HarnessS
     labels: { ...STATE_LABELS },
     fixtures: states.fixtures,
     coverage: states.coverage,
-    ...(states.fetchMocks?.length ? { fetchMocks: states.fetchMocks } : {}),
   };
 }
 
@@ -87,7 +87,7 @@ const ENV = `const g: any = globalThis;
 // Env validators such as t3-env throw at import time when NEXT_PUBLIC_* values are missing, which would
 // blank every component that reaches them. Public variables get a harmless placeholder, secrets stay unset.
 const placeholder = (k: string) =>
-  /(URL|URI|ORIGIN|HOST)$/i.test(k) ? 'http://localhost:3000' : /EMAIL/i.test(k) ? 'user@example.com' : 'screenpin-placeholder';
+  /(URL|URI|ORIGIN|HOST)$/i.test(k) ? 'http://localhost:3000' : /EMAIL/i.test(k) ? 'user@example.com' : 'screenproof-placeholder';
 const baseEnv: Record<string, string> = { NODE_ENV: 'production', SKIP_ENV_VALIDATION: '1', ...__SP_CONFIG_ENV__ };
 const env = new Proxy(baseEnv, {
   get: (t, k) =>
@@ -110,30 +110,125 @@ g.global = g.global || g;
 // An artifact never reaches the network (CSP connect-src 'none'). Each state decides how requests end:
 // pending keeps data hooks loading, reject drives their error branch, empty answers with [].
 g.__SP_FETCH__ = 'pending';
-g.__SP_FETCH_MOCKS__ = [];
-const spJson = (body: unknown) =>
-  Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
-g.fetch = (input: any, init?: any) => {
+g.__SP_API__ = __SP_API_PATTERNS__;
+// 추정 API 응답: 호출 패턴(axios·tRPC·Supabase)과 URL 모양에서 형태를 만든다.
+// 타입 없는 요청도 기본 상태가 로딩에 머물지 않게 하는 시각 검수용 Fixture다.
+const spRow = (fields, i, long) => {
+  const keys = fields && fields.length ? [...new Set(['id', ...fields])] : ['id', 'title', 'name', 'description', 'price', 'status', 'image_url', 'created_at'];
+  const row = {};
+  for (const k of keys) {
+    const lk = k.toLowerCase();
+    if (k === 'id' || /_id$/.test(k)) row[k] = 'id_' + (i + 1);
+    else if (/(count|total|quantity|price|amount|cost|fee|balance|score|rating|views|likes)$/.test(lk)) row[k] = 12900;
+    else if (/^(is|has)_/.test(lk) || /(active|visible|enabled|done)$/.test(lk)) row[k] = true;
+    else if (/(at|date|time)$/.test(lk)) row[k] = '2026-12-07T10:00:00+09:00';
+    else if (/(email)/.test(lk)) row[k] = 'minsu.kim@example.com';
+    else if (/(image|img|avatar|thumbnail|photo|logo|url|src)/.test(lk)) row[k] = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#e5e7eb"/></svg>');
+    else if (/(name|author|owner|user)/.test(lk)) row[k] = ['김민수', '이서연', '박준호'][i % 3];
+    else if (/(title|heading|subject|label)/.test(lk)) row[k] = long ? '겨울 시즌 신상품 기획전: 인기 브랜드 최대 50% 할인과 무료 배송 혜택을 한 번에 만나 보세요' : '겨울 시즌 신상품 기획전';
+    else if (/(desc|content|body|summary|text|message)/.test(lk)) row[k] = long ? '고객 리뷰가 많은 인기 상품을 모았어요. 지금 확인해 보세요. '.repeat(5).trim() : '고객 리뷰가 많은 인기 상품을 모았어요. 지금 확인해 보세요.';
+    else if (/(status|state)/.test(lk)) row[k] = '진행 중';
+    else row[k] = long ? '아주 긴 예시 텍스트가 이어집니다. '.repeat(4).trim() : '예시 텍스트';
+  }
+  return row;
+};
+const spPayload = (shape, fields, empty, long) => {
+  const n = empty ? 0 : long ? 10 : 3;
+  const rows = Array.from({ length: n }, (_, i) => spRow(fields, i, long));
+  if (shape === 'list') return rows;
+  if (shape === 'paged') return { data: rows, items: rows, results: rows, total: n, count: n, page: 1, totalPages: 1, hasNext: false };
+  return empty ? {} : spRow(fields, 0, long);
+};
+// 형태를 모르는 fetch 응답: 배열이면서 data/items/total도 읽히는 하이브리드.
+// data.map 과 data.items.map, data.total 을 모두 만족시켜 로딩·크래시를 줄인다.
+const spHybrid = (fields, empty, long) => {
+  const rows = spPayload('list', fields, empty, long);
+  rows.data = rows; rows.items = rows; rows.results = rows;
+  rows.total = rows.length; rows.count = rows.length; rows.page = 1; rows.totalPages = 1; rows.hasNext = false;
+  if (rows[0]) for (const k of Object.keys(rows[0])) if (!(k in rows)) rows[k] = rows[0][k];
+  return rows;
+};
+const spPatternFor = (url) => {
+  const pats = g.__SP_API__ || [];
+  return pats.find((p) =>
+    p.kind === 'trpc' ? url.includes(p.match) || url.includes(encodeURIComponent(p.match))
+    : p.kind === 'supabase' ? url.includes('/rest/v1/' + p.match) || (p.match === 'auth:user' && url.includes('/auth/v1/'))
+    : url.includes(p.match));
+};
+const spBody = (url, init, empty, plain) => {
+  const long = g.__SP_STATE__ === 'longText';
+  const pat = spPatternFor(url);
+  const headers = (init && init.headers) || {};
+  const accept = String(headers.Accept || headers.accept || (typeof headers.get === 'function' ? headers.get('accept') || '' : ''));
+  // tRPC: { result: { data } } 봉투, batch=1이면 배열
+  if (url.includes('trpc') || (pat && pat.kind === 'trpc')) {
+    const data = pat ? spPayload(pat.shape, pat.fields, empty, long) : spHybrid([], empty, long);
+    return /[?&]batch=1/.test(url) ? [{ result: { data } }] : { result: { data } };
+  }
+  // Supabase Auth / PostgREST
+  if (url.includes('/auth/v1/user')) return empty ? null : { id: 'id_1', email: 'minsu.kim@example.com', user_metadata: { name: '김민수' }, app_metadata: {} };
+  if (url.includes('/auth/v1/')) return empty ? null : { access_token: 'screenproof-placeholder', token_type: 'bearer', user: { id: 'id_1', email: 'minsu.kim@example.com' } };
+  if (url.includes('/rest/v1/')) {
+    if (accept.includes('vnd.pgrst.object')) return empty ? null : spRow(pat && pat.fields, 0, long);
+    return spPayload(pat && pat.shape === 'object' ? 'object' : 'list', pat && pat.fields, empty, long);
+  }
+  if (pat) return spPayload(pat.shape, pat.fields, empty, long);
+  // 패턴 없는 요청: URL 자원 이름으로 추정. fetch는 하이브리드, XHR(axios)은 JSON이라 평범한 형태.
+  const seg = url.split('?')[0].split('/').filter(Boolean).pop() || '';
+  if (plain) return spPayload(/s$/.test(seg) ? 'list' : 'object', [], empty, long);
+  return spHybrid([], empty, long);
+};
+const spText = (v) => JSON.stringify(v, (k, x) => (k === 'data' && Array.isArray(x) && x.data === x ? undefined : x));
+g.fetch = (input, init) => {
   const mode = g.__SP_FETCH__;
-  // endpoints whose response type the component declares: answer with that state's mock data
-  let path = '';
-  try {
-    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : String(input?.url ?? '');
-    const u = new URL(raw, 'http://sp.local');
-    path = (u.host === 'sp.local' ? '' : u.origin) + u.pathname;
-  } catch {}
-  const method = String(init?.method ?? input?.method ?? 'GET').toUpperCase();
-  // exact path first, then the longest prefix (/api/jobs/<id> was recorded as /api/jobs)
-  const hit = path
-    ? (g.__SP_FETCH_MOCKS__ as any[])
-        .filter((m) => path === m.prefix || path.startsWith(m.prefix + '/'))
-        .sort((a, b) => Number(path === b.prefix) - Number(path === a.prefix) || b.prefix.length - a.prefix.length)[0]
-    : undefined;
-  if (hit && method !== 'GET' && mode !== 'reject') return spJson({ ok: true });
-  if (hit && mode !== 'reject' && hit.responses[g.__SP_STATE__] !== undefined) return spJson(hit.responses[g.__SP_STATE__]);
   if (mode === 'reject') return Promise.reject(new TypeError('Failed to fetch'));
-  if (mode === 'empty') return Promise.resolve(new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }));
-  return new Promise(() => {});
+  if (mode === 'pending') return new Promise(() => {});
+  const url = String((input && input.url) || input || '');
+  const value = spBody(url, init || (input && typeof input === 'object' ? input : {}), mode === 'empty', false);
+  const text = spText(value);
+  const res = {
+    ok: true, status: 200, statusText: 'OK', url,
+    headers: new Headers({ 'content-type': 'application/json', 'content-range': '0-2/3' }),
+    json: async () => value,
+    text: async () => text,
+    clone() { return res; },
+    arrayBuffer: async () => new TextEncoder().encode(text).buffer,
+  };
+  return Promise.resolve(res);
+};
+// axios는 브라우저에서 XHR을 쓴다. 같은 추정 응답을 XHR로도 답한다.
+g.XMLHttpRequest = class {
+  constructor() { this.readyState = 0; this.status = 0; this.responseText = ''; this.response = ''; this._headers = {}; this._listeners = {}; }
+  open(method, url) { this.method = method; this.url = String(url); this.readyState = 1; }
+  setRequestHeader(k, v) { this._headers[k] = v; }
+  getAllResponseHeaders() { return 'content-type: application/json\\r\\n'; }
+  getResponseHeader(k) { return k.toLowerCase() === 'content-type' ? 'application/json' : null; }
+  addEventListener(t, fn) { (this._listeners[t] ??= []).push(fn); }
+  removeEventListener() {}
+  abort() {}
+  send() {
+    const mode = g.__SP_FETCH__;
+    if (mode === 'pending') return;
+    setTimeout(() => {
+      if (mode === 'reject') {
+        this.readyState = 4; this.status = 0;
+        this.onreadystatechange && this.onreadystatechange();
+        this.onerror && this.onerror(new Error('Network Error'));
+        (this._listeners.error || []).forEach((fn) => fn());
+        this.onloadend && this.onloadend();
+        return;
+      }
+      const value = spBody(this.url, { headers: this._headers }, mode === 'empty', true);
+      this.responseText = spText(value);
+      this.response = this.responseType === 'json' ? value : this.responseText;
+      this.readyState = 4; this.status = 200; this.statusText = 'OK';
+      this.onreadystatechange && this.onreadystatechange();
+      this.onload && this.onload();
+      (this._listeners.load || []).forEach((fn) => fn());
+      this.onloadend && this.onloadend();
+      (this._listeners.loadend || []).forEach((fn) => fn());
+    }, 0);
+  }
 };
 `;
 
@@ -146,7 +241,7 @@ const TOOLBAR = `type Item = { state: string; label: string; effective: boolean;
 
 export function mountToolbar(component: string, items: Item[], onPick: (s: string) => void) {
   const host = document.createElement('div');
-  host.setAttribute('data-screenpin-toolbar', '');
+  host.setAttribute('data-screenproof-toolbar', '');
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = \`<style>
@@ -199,7 +294,14 @@ export function writeHarness(dir: string, target: HarnessTarget, ctx: ProjectCon
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, body] of Object.entries(SHIM_FILES)) fs.writeFileSync(path.join(dir, name), body);
   const configEnv = ctx.config?.config.env ?? {};
-  fs.writeFileSync(path.join(dir, '_env.ts'), ENV.replace('__SP_CONFIG_ENV__', JSON.stringify(configEnv)));
+  const apiPatterns = states?.fixtures.default.api ?? [];
+  fs.writeFileSync(
+    path.join(dir, '_env.ts'),
+    ENV.replace('__SP_CONFIG_ENV__', JSON.stringify(configEnv)).replace(
+      '__SP_API_PATTERNS__',
+      JSON.stringify(apiPatterns),
+    ),
+  );
   // Vite reads .env from its root (this folder); secrets never come from the project, only placeholders
   const viteKeys = [
     ...new Set([...viteEnvKeys(ctx.root), ...Object.keys(configEnv).filter((k) => /^(VITE_|PUBLIC_)/.test(k))]),
@@ -330,7 +432,7 @@ const NONCE = params.get('nonce') ?? '';
 const asked = params.get('state') ?? hashParams.get('state') ?? 'default';
 const INITIAL = ORDER.includes(asked) ? asked : 'default';
 const embedded = window.parent !== window;
-const send = (msg: any) => { try { if (embedded) window.parent.postMessage({ source: 'screenpin', nonce: NONCE, ...msg }, '*'); } catch {} };
+const send = (msg: any) => { try { if (embedded) window.parent.postMessage({ source: 'screenproof', nonce: NONCE, ...msg }, '*'); } catch {} };
 w.__ARTIFACT__ = { status: 'mounting', state: INITIAL };
 
 class Boundary extends React.Component<{ state: string; children: any }, { err: any }> {
@@ -364,7 +466,6 @@ function Harness() {
   const [state, setState] = React.useState(INITIAL);
   w.__SP_FETCH__ = FIXTURES[state]!.fetch; // set before children render and start requests
   w.__SP_STATE__ = state;
-  w.__SP_FETCH_MOCKS__ = (RAW as any).fetchMocks ?? [];
   pick = (s) => { if (ORDER.includes(s)) setState(s); };
   React.useEffect(() => {
     document.documentElement.dataset.spState = state;
@@ -412,7 +513,7 @@ if (typeof Comp !== 'function' && typeof Comp !== 'object') {
     path.join(dir, 'index.html'),
     `<!DOCTYPE html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(target.displayName)} · Screenpin</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(target.displayName)} · Screenproof</title></head>
 <body><div id="root"></div><script type="module" src="./main.tsx"></script></body>
 </html>
 `,
