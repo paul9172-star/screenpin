@@ -169,12 +169,20 @@ describe('render signals', () => {
           state: 'longText',
           status: 'ok',
           layout: [
-            { kind: 'overlap', detail: 'p "제목…" ↔ span "가격"', count: 1 },
-            { kind: 'text-clipped', detail: 'div "설명…" (내용 48px > 높이 24px)', count: 5 },
-            { kind: 'zero-size', detail: 'button "결제하기" (0×0px)', count: 1 },
+            { kind: 'overlap', detail: 'p "제목…" ↔ span "가격"', count: 1, widths: [390] },
+            { kind: 'text-clipped', detail: 'div "설명…" (내용 48px > 높이 24px)', count: 5, widths: [1280, 390] },
+            { kind: 'zero-size', detail: 'button "결제하기" (0×0px)', count: 1, widths: [1280] },
           ],
         },
         { state: 'default', status: 'ok', layout: [{ kind: 'offscreen', detail: 'a "더보기" (왼쪽 32px 잘림)' }] },
+        {
+          state: 'default',
+          status: 'ok',
+          layout: [
+            { kind: 'offscreen', detail: 'div "넓은 행" (오른쪽 120px 잘림)', count: 1, widths: [1280] },
+            { kind: 'offscreen', detail: 'div "넓은 행" (오른쪽 1010px 잘림)', count: 1, widths: [390] },
+          ],
+        },
       ],
     });
     expect(f.map((x) => [x.id, x.severity, x.state])).toEqual([
@@ -182,8 +190,17 @@ describe('render signals', () => {
       ['layout-text-clipped', 'medium', 'longText'],
       ['layout-zero-size', 'high', 'longText'],
       ['layout-offscreen', 'medium', 'default'],
+      ['layout-offscreen', 'medium', 'default'],
+      ['layout-offscreen', 'medium', 'default'],
     ]);
     expect(f[0]!.title).toContain('긴 글');
+    // width distinction: mobile-only, both widths, desktop-only; old caches without widths stay plain
+    expect(f[0]!.title).toContain('(모바일 390px)');
+    expect(f[1]!.title).toContain('(데스크톱 1280px·모바일 390px)');
+    expect(f[2]!.title).toContain('(데스크톱 1280px)');
+    expect(f[3]!.title).not.toContain('px)');
+    expect(f[4]!.title).toContain('(데스크톱 1280px)');
+    expect(f[5]!.title).toContain('(모바일 390px)');
     expect(f[1]!.evidence).toContain('외 2건');
     expect(f.every((x) => x.source === 'render')).toBe(true);
   });

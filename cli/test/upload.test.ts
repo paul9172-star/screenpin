@@ -12,12 +12,13 @@ describe('uploadRun', () => {
     fs.writeFileSync(path.join(out, 'components/A/shots/default.png'), 'png');
     fs.writeFileSync(path.join(out, 'manifest.json'), '{}');
     fs.writeFileSync(path.join(out, 'comment.md'), 'x');
-    const calls: { method: string; url: string; auth: string }[] = [];
+    const calls: { method: string; url: string; auth: string; body?: string }[] = [];
     const fakeFetch = (async (url: string, init: RequestInit) => {
       calls.push({
         method: String(init.method),
         url,
         auth: String((init.headers as Record<string, string>).authorization),
+        body: typeof init.body === 'string' ? init.body : undefined,
       });
       if (url.endsWith('/api/runs')) return new Response(JSON.stringify({ runId: 'r1' }), { status: 201 });
       if (url.endsWith('/complete')) return new Response(JSON.stringify({ viewerUrl: 'https://v.test/r/r1?t=abc' }));
@@ -31,6 +32,8 @@ describe('uploadRun', () => {
       sha: 's',
       outRoot: out,
       manifest: { components: [] },
+      linkHours: 12,
+      linkPassword: 'pw-1234',
       fetchImpl: fakeFetch,
     });
     expect(res).toEqual({ viewerUrl: 'https://v.test/r/r1?t=abc', files: 2, bytes: 11 });

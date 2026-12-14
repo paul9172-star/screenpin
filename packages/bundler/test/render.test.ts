@@ -146,12 +146,11 @@ window.__SP_SET_STATE__ = () => { for (;;) {} };
     };
     const kinds = async (body: string) => (await layoutOf(body)).map((l) => l.kind);
 
-    // text pulled over text by a negative margin
-    expect(
-      await kinds(
-        '<p style="margin:0;height:40px">첫째 줄 텍스트입니다</p><p style="margin:-30px 0 0">둘째 줄 텍스트입니다</p>',
-      ),
-    ).toEqual(['overlap']);
+    // text pulled over text by a negative margin; identical evidence at both widths merges into one
+    const overlap = await layoutOf(
+      '<p style="margin:0;height:40px">첫째 줄 텍스트입니다</p><p style="margin:-30px 0 0">둘째 줄 텍스트입니다</p>',
+    );
+    expect(overlap.map((l) => [l.kind, l.widths])).toEqual([['overlap', [1280, 390]]]);
     // fixed height cuts the second line off
     expect(
       await kinds(
@@ -164,16 +163,63 @@ window.__SP_SET_STATE__ = () => { for (;;) {} };
     ).toEqual(['text-clipped']);
     // partially cut on the left: unreachable by scrolling
     expect(await kinds('<div style="margin-left:-60px;width:200px">왼쪽이 잘린 텍스트</div>')).toEqual(['offscreen']);
-    // right cut counts when the page clips sideways
-    expect(
-      await kinds('<style>body{overflow-x:hidden}</style><div style="width:1400px">오른쪽이 잘리는 넓은 행</div>'),
-    ).toEqual(['offscreen']);
+    // right cut counts when the page clips sideways; the cut amount differs by width,
+    // so desktop and mobile stay separate entries carrying their own width
+    const rightCut = await layoutOf(
+      '<style>body{overflow-x:hidden}</style><div style="width:1400px">오른쪽이 잘리는 넓은 행</div>',
+    );
+    expect(rightCut.map((l) => [l.kind, l.widths])).toEqual([
+      ['offscreen', [1280]],
+      ['offscreen', [390]],
+    ]);
     // a button with no box cannot be clicked
     const zero = await layoutOf(
       '<p>상품 설명</p><button style="width:0;height:0;padding:0;border:0;overflow:hidden">결제하기</button>',
     );
     expect(zero.map((l) => l.kind)).toEqual(['zero-size']);
     expect(zero[0]!.detail).toContain('결제하기');
+  }, 60_000);
+
+  it('reports layout anomalies that only exist at the mobile width (390px)', async (ctx) => {
+    if (!rb) {
+      ctx.skip();
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-layout-'));
+    const layoutOf = async (body: string) => {
+      const f = path.join(dir, `${Math.random().toString(36).slice(2)}.html`);
+      fs.writeFileSync(
+        f,
+        `<!DOCTYPE html><html><body style="margin:0"><div id="root"><div id="artifact-root">${body}</div></div><script>window.__ARTIFACT__ = { status: 'mounted', state: 'default' }; window.__SP_SET_STATE__ = () => {};</script></body></html>`,
+      );
+      const res = await renderStates(rb!, f, ['default'], { settleMs: 50 });
+      expect(res[0]!.status).toBe('ok');
+      return res[0]!.layout ?? [];
+    };
+    const mobileOnly = '<style>@media (max-width:480px){.m{margin-top:-30px}}</style>';
+
+    // overlap introduced only by the mobile media query
+    const overlap = await layoutOf(
+      `${mobileOnly}<p style="margin:0;height:40px">첫째 줄 텍스트입니다</p><p class="m">둘째 줄 텍스트입니다</p>`,
+    );
+    expect(overlap.map((l) => [l.kind, l.widths])).toEqual([['overlap', [390]]]);
+    // text clipped only once the box narrows on mobile
+    const clipped = await layoutOf(
+      '<style>.box{width:300px}@media (max-width:480px){.box{width:90px}}</style>' +
+        '<div class="box" style="height:24px;line-height:20px;overflow:hidden;white-space:nowrap">모바일에서만 잘리는 제목</div>',
+    );
+    expect(clipped.map((l) => [l.kind, l.widths])).toEqual([['text-clipped', [390]]]);
+    // a control that collapses to zero size only on mobile
+    const zero = await layoutOf(
+      '<style>@media (max-width:480px){.pay{width:0;height:0;padding:0;border:0;overflow:hidden}}</style>' +
+        '<p>상품 설명</p><button class="pay">결제하기</button>',
+    );
+    expect(zero.map((l) => [l.kind, l.widths])).toEqual([['zero-size', [390]]]);
+    // right cut that fits the desktop but not the phone, page clips sideways
+    const cut = await layoutOf(
+      '<style>body{overflow-x:hidden}</style><div style="width:600px">모바일에서 오른쪽이 잘리는 행</div>',
+    );
+    expect(cut.map((l) => [l.kind, l.widths])).toEqual([['offscreen', [390]]]);
   }, 60_000);
 
   it('does not flag intentional layering, truncation, sr-only, carousels or drawers', async (ctx) => {
@@ -228,5 +274,17 @@ window.__SP_SET_STATE__ = () => { for (;;) {} };
     ).toEqual([]);
     // a wide row the page can scroll to is not cut off
     expect(await layoutOf('<div style="width:1400px">스크롤하면 보이는 넓은 행</div>')).toEqual([]);
+    // mobile: content hidden by a media query, deliberate ellipsis, a swipeable row and an
+    // off-canvas drawer are responsive patterns, not anomalies at 390px either
+    expect(
+      await layoutOf(
+        '<style>.title{width:600px}@media (max-width:480px){.desktop-nav{display:none}.title{width:90px}}</style>' +
+          '<nav class="desktop-nav"><button>데스크톱 전용 메뉴</button></nav>' +
+          '<div class="title" style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">모바일에서 줄임 표시되는 긴 제목</div>' +
+          '<div style="display:flex;overflow-x:auto"><div style="flex:0 0 300px">카드 1</div><div style="flex:0 0 300px">카드 2</div></div>' +
+          '<nav style="position:fixed;left:-300px;top:0;width:280px">모바일 메뉴</nav>' +
+          '<p>본문 텍스트</p><button>담기</button>',
+      ),
+    ).toEqual([]);
   }, 60_000);
 });

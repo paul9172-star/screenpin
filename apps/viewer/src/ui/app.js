@@ -1,4 +1,4 @@
-// Screenpin viewer: component rail | sandboxed preview with pins | review panel.
+// Screenproof viewer: component rail | sandboxed preview with pins | review panel.
 // Plain browser JS (no build step); embedded into the Worker by scripts/build-ui.mjs.
 (() => {
   const STATES = ['default', 'loading', 'empty', 'error', 'longText'];
@@ -8,7 +8,7 @@
   const root = document.getElementById('app');
   const runId = root.dataset.run;
   const params = new URLSearchParams(location.search);
-  const token = params.get('t') || '';
+  let token = params.get('t') || '';
   const hash = new URLSearchParams(location.hash.slice(1));
 
   const S = {
@@ -113,7 +113,7 @@
   window.addEventListener('message', (e) => {
     if (!frame || e.source !== frame.contentWindow) return;
     const m = e.data;
-    if (!m || m.source !== 'screenpin' || m.nonce !== S.nonce) return;
+    if (!m || m.source !== 'screenproof' || m.nonce !== S.nonce) return;
     if (m.type === 'ready') sendState();
   });
   function sendState() {
@@ -175,7 +175,7 @@
     return h(
       'header',
       { class: 'bar' },
-      h('span', { class: 'brand' }, 'Screenpin'),
+      h('span', { class: 'brand' }, 'Screenproof'),
       h(
         'span',
         { class: 'meta', title: d.run.repo + ' #' + d.run.pr },
@@ -215,7 +215,7 @@
             { class: 'name' },
             c.display_name,
             renderBadge(c),
-            pinCount(c.id) ? h('span', { class: 'badge pin-count' }, '📍' + pinCount(c.id)) : null,
+            pinCount(c.id) ? h('span', { class: 'badge pin' }, '📍' + pinCount(c.id)) : null,
           ),
           h('div', { class: 'sub', title: c.file }, c.file + (coverage(c) ? ' · 상태 ' + coverage(c) : '')),
         ),
@@ -408,7 +408,7 @@
           c.needs_parent
             ? [
                 h('dt', null, '필요한 부모'),
-                h('dd', null, c.needs_parent + ' — screenpin.config.ts의 decorator로 해결할 수 있어요'),
+                h('dd', null, c.needs_parent + ' — screenproof.config.ts의 decorator로 해결할 수 있어요'),
               ]
             : null,
           states.length
@@ -658,9 +658,36 @@
     );
     return;
   }
-  load().catch((err) =>
-    root.replaceChildren(
-      h('div', { class: 'notice' }, h('h1', null, '불러오지 못했어요'), h('p', { class: 'muted' }, err.message)),
-    ),
-  );
+  function passwordGate(message) {
+    const input = h('input', { type: 'password', placeholder: '비밀번호', autocomplete: 'current-password' });
+    const note = h('p', { class: 'muted' }, message || '이 링크는 비밀번호로 보호돼 있어요.');
+    const submit = h(
+      'button',
+      {
+        class: 'btn primary',
+        onclick: async () => {
+          try {
+            const r = await api('/unlock', { method: 'POST', body: JSON.stringify({ password: input.value }) });
+            if (r.token) token = r.token;
+            await load();
+          } catch (err) {
+            note.textContent = err.message;
+          }
+        },
+      },
+      '열기',
+    );
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submit.click();
+    });
+    root.replaceChildren(h('div', { class: 'notice' }, h('h1', null, '비밀번호를 입력해 주세요'), note, input, submit));
+    input.focus();
+  }
+  if (root.dataset.locked === 'true') passwordGate();
+  else
+    load().catch((err) =>
+      root.replaceChildren(
+        h('div', { class: 'notice' }, h('h1', null, '불러오지 못했어요'), h('p', { class: 'muted' }, err.message)),
+      ),
+    );
 })();

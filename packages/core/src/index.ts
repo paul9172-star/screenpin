@@ -1,5 +1,6 @@
 export * from './api-mock';
 export * from './classify';
+export * from './client-boundary';
 export * from './components';
 export * from './diff';
 export * from './git';

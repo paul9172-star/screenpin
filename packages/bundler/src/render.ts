@@ -13,6 +13,8 @@ export type LayoutIssue = {
   detail: string;
   /** how many elements/pairs of this kind were found (detail shows the first few) */
   count: number;
+  /** viewport widths where this exact issue was seen, widest first (e.g. [1280, 390]) */
+  widths: number[];
 };
 
 export type StateRender = {
@@ -23,11 +25,11 @@ export type StateRender = {
   ms: number;
   /** path of the screenshot relative to the artifact root, when taken */
   screenshot?: string;
-  /** longText only: the page scrolls sideways at a 375px phone width */
+  /** longText only: the page scrolls sideways at a 390px phone width */
   overflowMobile?: boolean;
   /** CSS rules in the page once loaded; a styled app has hundreds, an unstyled render a handful */
   styleRules?: number;
-  /** layout anomalies in this state (overlap, cut off, clipped text, zero-size controls); omitted when clean */
+  /** layout anomalies at desktop/mobile widths; omitted when clean */
   layout?: LayoutIssue[];
 };
 
@@ -45,6 +47,33 @@ export type RenderBrowser = {
  * (seen in the corpus: 2 GB, then the whole run hung). Cap each page's JS heap so only that page dies.
  */
 const CHROME_ARGS = ['--js-flags=--max-old-space-size=512'];
+
+/** Phone width for the second layout pass; the first pass uses the render viewport (1280px by default). */
+export const MOBILE_LAYOUT_WIDTH = 390;
+
+type RawLayoutIssue = Omit<LayoutIssue, 'widths'>;
+
+/**
+ * Merge the per-width probe results. The same evidence at both widths is one issue carrying both
+ * widths; evidence whose numbers differ by width (e.g. how much is cut off) stays separate so the
+ * report can say which width each measurement came from.
+ */
+export function mergeLayoutIssues(passes: { width: number; issues: RawLayoutIssue[] }[]): LayoutIssue[] {
+  const merged = new Map<string, LayoutIssue>();
+  for (const pass of passes) {
+    for (const issue of pass.issues) {
+      const key = `${issue.kind}|${issue.detail}`;
+      const prev = merged.get(key);
+      if (prev) {
+        if (!prev.widths.includes(pass.width)) prev.widths.push(pass.width);
+        prev.count = Math.max(prev.count, issue.count);
+      } else {
+        merged.set(key, { ...issue, widths: [pass.width] });
+      }
+    }
+  }
+  return [...merged.values()];
+}
 
 /** Replace the browser if it crashed or was killed, so the next component still gets checked. */
 export async function ensureBrowser(rb: RenderBrowser): Promise<void> {
@@ -396,20 +425,40 @@ export async function renderStates(
         r.message = pageErrors[0];
       }
       if (r.status === 'ok') {
-        // layout anomalies are only meaningful on a state that actually drew something;
-        // a probe failure must not fail the render check itself
-        const layout = await page.evaluate(LAYOUT_PROBE).catch(() => undefined);
-        if (Array.isArray(layout) && layout.length) r.layout = layout as LayoutIssue[];
-      }
-      if (state === 'longText' && r.status === 'ok') {
-        // a long word or a fixed-width row breaking a phone layout is the classic long-text bug
-        const vp = page.viewportSize();
-        await page.setViewportSize({ width: 375, height: 800 });
-        await page.waitForTimeout(120);
-        r.overflowMobile = await page.evaluate(
-          () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-        );
-        if (vp) await page.setViewportSize(vp);
+        // Layout anomalies are only meaningful on a state that actually drew something, and a
+        // probe failure must not fail the render check itself. Run the same probe at the render
+        // viewport (desktop, 1280px by default) and at a phone width: responsive breakage —
+        // text pulled over text, cut off, clipped, zero-size controls — often only exists on
+        // one of the two. The probe's own guards (intentional layering, ellipsis/line-clamp,
+        // sr-only, carousels, drawers, display:none) apply unchanged at the phone width, so
+        // mobile-hidden or deliberately truncated content is not flagged.
+        const desktop = page.viewportSize() ?? opts.viewport ?? { width: 1280, height: 800 };
+        const passes: { width: number; issues: RawLayoutIssue[] }[] = [];
+        const probeAt = async (width: number) => {
+          const layout = await page.evaluate(LAYOUT_PROBE).catch(() => undefined);
+          if (Array.isArray(layout)) passes.push({ width, issues: layout as RawLayoutIssue[] });
+        };
+        await probeAt(desktop.width);
+        if (desktop.width !== MOBILE_LAYOUT_WIDTH) {
+          await page.setViewportSize({ width: MOBILE_LAYOUT_WIDTH, height: desktop.height });
+          // let media queries and responsive layout settle before measuring
+          await page.waitForTimeout(120);
+          await probeAt(MOBILE_LAYOUT_WIDTH);
+          if (state === 'longText') {
+            // a long word or a fixed-width row breaking a phone layout is the classic long-text bug
+            r.overflowMobile = await page
+              .evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
+              .catch(() => undefined);
+          }
+          await page.setViewportSize(desktop);
+          await page.waitForTimeout(50);
+        } else if (state === 'longText') {
+          r.overflowMobile = await page
+            .evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
+            .catch(() => undefined);
+        }
+        const layout = mergeLayoutIssues(passes);
+        if (layout.length) r.layout = layout;
       }
       if (opts.screenshotDir) {
         fs.mkdirSync(opts.screenshotDir, { recursive: true });

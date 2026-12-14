@@ -27,7 +27,13 @@ export type RenderSignal = {
   message?: string;
   overflowMobile?: boolean;
   /** layout anomalies seen in this state (subset of bundler's LayoutIssue) */
-  layout?: { kind: 'overlap' | 'offscreen' | 'text-clipped' | 'zero-size'; detail: string; count?: number }[];
+  layout?: {
+    kind: 'overlap' | 'offscreen' | 'text-clipped' | 'zero-size';
+    detail: string;
+    count?: number;
+    /** viewport widths where the issue was seen (e.g. [1280], [390], [1280, 390]); absent in old caches */
+    widths?: number[];
+  }[];
 };
 
 export type RuleContext = {
@@ -374,13 +380,18 @@ export function runRules(ctx: RuleContext): Finding[] {
         id: 'longtext-overflow',
         severity: 'medium',
         source: 'render',
-        title: '긴 글에서 모바일(375px) 가로 스크롤이 생깁니다',
+        title: '긴 글에서 모바일(390px) 가로 스크롤이 생깁니다',
         line: scope.getStartLineNumber(),
         state: r.state,
         suggestion: 'truncate·line-clamp·break-words나 min-w-0으로 넘침을 처리하세요.',
       });
     for (const issue of r.layout ?? []) {
       const stateKo = STATE_KO[r.state] ?? r.state;
+      // say which width(s) broke: mobile-only, desktop-only, or both (old caches have no widths)
+      const widths = issue.widths ?? [];
+      const widthKo = widths.length
+        ? ` (${widths.map((w) => `${w <= 480 ? '모바일' : '데스크톱'} ${w}px`).join('·')})`
+        : '';
       const evidence = issue.count && issue.count > 3 ? `${issue.detail} 외 ${issue.count - 3}건` : issue.detail;
       const base = {
         source: 'render' as const,
@@ -393,7 +404,7 @@ export function runRules(ctx: RuleContext): Finding[] {
           ...base,
           id: 'layout-overlap',
           severity: 'medium',
-          title: `${stateKo} 상태에서 글자가 서로 겹칩니다`,
+          title: `${stateKo} 상태${widthKo}에서 글자가 서로 겹칩니다`,
           suggestion:
             '음수 마진·고정 높이·transform으로 겹친 곳이 없는지 확인하세요. 의도한 겹침이면 absolute 배치로 명시하세요.',
         });
@@ -402,7 +413,7 @@ export function runRules(ctx: RuleContext): Finding[] {
           ...base,
           id: 'layout-offscreen',
           severity: 'medium',
-          title: `${stateKo} 상태에서 화면 밖으로 잘린 요소가 있습니다`,
+          title: `${stateKo} 상태${widthKo}에서 화면 밖으로 잘린 요소가 있습니다`,
           suggestion: '잘린 부분은 스크롤로도 볼 수 없습니다. 너비·위치·overflow-x 설정을 확인하세요.',
         });
       else if (issue.kind === 'text-clipped')
@@ -410,7 +421,7 @@ export function runRules(ctx: RuleContext): Finding[] {
           ...base,
           id: 'layout-text-clipped',
           severity: 'medium',
-          title: `${stateKo} 상태에서 글자가 잘려 보입니다`,
+          title: `${stateKo} 상태${widthKo}에서 글자가 잘려 보입니다`,
           suggestion: '고정 높이를 풀거나, 의도한 줄임이면 말줄임(…)·line-clamp로 표시하세요.',
         });
       else if (issue.kind === 'zero-size')
@@ -418,16 +429,17 @@ export function runRules(ctx: RuleContext): Finding[] {
           ...base,
           id: 'layout-zero-size',
           severity: 'high',
-          title: `${stateKo} 상태에서 누를 수 없는 버튼·링크가 있습니다 (크기 0)`,
+          title: `${stateKo} 상태${widthKo}에서 누를 수 없는 버튼·링크가 있습니다 (크기 0)`,
           suggestion: '너비·높이가 0이라 클릭할 수 없습니다. 내용이나 크기 지정이 빠졌는지 확인하세요.',
         });
     }
   }
 
-  // one finding per rule and line
+  // one finding per rule and line; render findings also key on state+title so the same layout
+  // kind at desktop and mobile widths (or in two states) is not collapsed into one
   const seen = new Set<string>();
   return found.filter((f) => {
-    const k = `${f.id}:${f.line}`;
+    const k = f.source === 'render' ? `${f.id}:${f.line}:${f.state ?? ''}:${f.title}` : `${f.id}:${f.line}`;
     if (seen.has(k)) return false;
     seen.add(k);
     return true;

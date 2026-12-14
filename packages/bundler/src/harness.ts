@@ -113,7 +113,7 @@ g.__SP_FETCH__ = 'pending';
 g.__SP_API__ = __SP_API_PATTERNS__;
 // 추정 API 응답: 호출 패턴(axios·tRPC·Supabase)과 URL 모양에서 형태를 만든다.
 // 타입 없는 요청도 기본 상태가 로딩에 머물지 않게 하는 시각 검수용 Fixture다.
-const spRow = (fields, i, long) => {
+const spRow = (fields, i, long, joins) => {
   const keys = fields && fields.length ? [...new Set(['id', ...fields])] : ['id', 'title', 'name', 'description', 'price', 'status', 'image_url', 'created_at'];
   const row = {};
   for (const k of keys) {
@@ -130,14 +130,20 @@ const spRow = (fields, i, long) => {
     else if (/(status|state)/.test(lk)) row[k] = '진행 중';
     else row[k] = long ? '아주 긴 예시 텍스트가 이어집니다. '.repeat(4).trim() : '예시 텍스트';
   }
+  // Supabase 조인 select: author:profiles(...)는 객체, comments(...)는 배열로 중첩한다
+  for (const j of joins || []) {
+    row[j.name] = j.many ? [spRow(j.fields, 0, long, j.joins), spRow(j.fields, 1, long, j.joins)] : spRow(j.fields, i, long, j.joins);
+  }
   return row;
 };
-const spPayload = (shape, fields, empty, long) => {
+const spPayload = (shape, fields, empty, long, pat) => {
   const n = empty ? 0 : long ? 10 : 3;
-  const rows = Array.from({ length: n }, (_, i) => spRow(fields, i, long));
+  const rows = Array.from({ length: n }, (_, i) => spRow(fields, i, long, pat && pat.joins));
+  // useInfiniteQuery 한 페이지: nextCursor null이라 다음 페이지를 부르지 않는다
+  if (pat && pat.infinite) return { items: rows, data: rows, results: rows, nextCursor: null, total: n, count: n, hasNext: false };
   if (shape === 'list') return rows;
   if (shape === 'paged') return { data: rows, items: rows, results: rows, total: n, count: n, page: 1, totalPages: 1, hasNext: false };
-  return empty ? {} : spRow(fields, 0, long);
+  return empty ? {} : spRow(fields, 0, long, pat && pat.joins);
 };
 // 형태를 모르는 fetch 응답: 배열이면서 data/items/total도 읽히는 하이브리드.
 // data.map 과 data.items.map, data.total 을 모두 만족시켜 로딩·크래시를 줄인다.
@@ -162,17 +168,17 @@ const spBody = (url, init, empty, plain) => {
   const accept = String(headers.Accept || headers.accept || (typeof headers.get === 'function' ? headers.get('accept') || '' : ''));
   // tRPC: { result: { data } } 봉투, batch=1이면 배열
   if (url.includes('trpc') || (pat && pat.kind === 'trpc')) {
-    const data = pat ? spPayload(pat.shape, pat.fields, empty, long) : spHybrid([], empty, long);
+    const data = pat ? spPayload(pat.shape, pat.fields, empty, long, pat) : spHybrid([], empty, long);
     return /[?&]batch=1/.test(url) ? [{ result: { data } }] : { result: { data } };
   }
   // Supabase Auth / PostgREST
   if (url.includes('/auth/v1/user')) return empty ? null : { id: 'id_1', email: 'minsu.kim@example.com', user_metadata: { name: '김민수' }, app_metadata: {} };
   if (url.includes('/auth/v1/')) return empty ? null : { access_token: 'screenproof-placeholder', token_type: 'bearer', user: { id: 'id_1', email: 'minsu.kim@example.com' } };
   if (url.includes('/rest/v1/')) {
-    if (accept.includes('vnd.pgrst.object')) return empty ? null : spRow(pat && pat.fields, 0, long);
-    return spPayload(pat && pat.shape === 'object' ? 'object' : 'list', pat && pat.fields, empty, long);
+    if (accept.includes('vnd.pgrst.object')) return empty ? null : spRow(pat && pat.fields, 0, long, pat && pat.joins);
+    return spPayload(pat && pat.shape === 'object' ? 'object' : 'list', pat && pat.fields, empty, long, pat);
   }
-  if (pat) return spPayload(pat.shape, pat.fields, empty, long);
+  if (pat) return spPayload(pat.shape, pat.fields, empty, long, pat);
   // 패턴 없는 요청: URL 자원 이름으로 추정. fetch는 하이브리드, XHR(axios)은 JSON이라 평범한 형태.
   const seg = url.split('?')[0].split('/').filter(Boolean).pop() || '';
   if (plain) return spPayload(/s$/.test(seg) ? 'list' : 'object', [], empty, long);

@@ -12,6 +12,8 @@ export const LIMITS = {
   verdictHour: { max: 10, seconds: 3600 },
   /** guest invites per run per hour */
   inviteHour: { max: 20, seconds: 3600 },
+  /** password unlock attempts per run and client per minute */
+  unlockMinute: { max: 10, seconds: 60 },
   /** new runs per repo per hour (a busy PR pushes maybe a few times an hour) */
   runHour: { max: 60, seconds: 3600 },
   /** files per run (whole life): a PR rarely has more than ~50 components × a handful of files */

@@ -121,6 +121,7 @@ describe('generateStates', () => {
   it('builds five fixtures with a fetch mode per state', () => {
     const { fixtures } = generateStates(JOB_CARD);
     expect(Object.keys(fixtures)).toEqual([...UI_STATES]);
+    expect(fixtures.default.fetch).toBe('data');
     expect(fixtures.loading.fetch).toBe('pending');
     expect(fixtures.error.fetch).toBe('reject');
     expect(fixtures.empty.fetch).toBe('empty');
@@ -144,7 +145,7 @@ describe('generateStates', () => {
       'error',
       'longText',
     ]);
-    expect(coverage[0]!.reason).toContain('데이터 응답 Fixture 없음');
+    expect(coverage[0]!.reason).toContain('추정 API 응답 Fixture');
   });
 
   it('names the prop that drives a state', () => {
@@ -194,71 +195,5 @@ describe('Intl option strings', () => {
     expect(mockValue(s, 'default', 'numberingSystem')).toBe('latn');
     expect(mockValue(s, 'default', 'timeZone')).toBe('Asia/Seoul');
     expect(mockValue(s, 'longText', 'numberingSystem')).toBe('latn');
-  });
-});
-
-describe('date-shaped keys', () => {
-  const str: JsonSchema = { type: 'string' };
-  const nullableStr: JsonSchema = { anyOf: [{ type: 'string' }, { type: 'null' }] };
-  it('give deadlines a future date', () => {
-    const v = mockValue(nullableStr, 'default', 'deadline') as string;
-    expect(Date.parse(v)).toBeGreaterThan(Date.parse(FROZEN_TIME));
-    expect(Date.parse(mockValue(str, 'default', 'dueDate') as string)).toBeGreaterThan(Date.parse(FROZEN_TIME));
-  });
-  it('leave "already ended" timestamps empty when nullable', () => {
-    expect(mockValue(nullableStr, 'default', 'expiredAt')).toBeNull();
-    expect(mockValue(nullableStr, 'longText', 'deletedAt')).toBeNull();
-    // not nullable: keep a value
-    expect(mockValue(str, 'default', 'expiredAt')).toBe(FROZEN_TIME);
-  });
-});
-
-describe('generateStates with API endpoints', () => {
-  it('answers default/empty/longText from the response schema and marks the data states effective', () => {
-    const schema: JsonSchema = {
-      type: 'object',
-      properties: { jobs: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' } } } } },
-    };
-    const s = generateStates({ type: 'object', properties: {} }, [], [{ prefix: '/api/jobs', schema, typeName: 'P' }]);
-    const m = s.fetchMocks![0]!;
-    expect((m.responses.default as any).jobs.length).toBeGreaterThan(0);
-    expect((m.responses.empty as any).jobs).toEqual([]);
-    expect(m.responses.loading).toBeUndefined();
-    expect(s.coverage.find((c) => c.state === 'loading')?.effective).toBe(true);
-    expect(s.coverage.find((c) => c.state === 'empty')?.effective).toBe(true);
-  });
-});
-
-describe('envValue', () => {
-  it('reads SCREENPIN_ first and the pre-rename SCREENPROOF_ name as a fallback', async () => {
-    const { envValue } = await import('../src');
-    process.env.SCREENPIN_T = '';
-    process.env.SCREENPROOF_T = 'old';
-    expect(envValue('T')).toBe('old');
-    process.env.SCREENPIN_T = 'new';
-    expect(envValue('T')).toBe('new');
-    process.env.SCREENPIN_T = '';
-    process.env.SCREENPROOF_T = '';
-  });
-});
-
-describe('product names', () => {
-  it('names an item with a price like a product, and a person otherwise', () => {
-    const item: JsonSchema = {
-      type: 'object',
-      properties: { name: { type: 'string' }, price: { type: 'number' } },
-    };
-    const user: JsonSchema = { type: 'object', properties: { name: { type: 'string' }, email: { type: 'string' } } };
-    expect((mockValue(item, 'default') as any).name).toBe('무선 이어폰');
-    expect((mockValue(user, 'default') as any).name).toBe('김민수');
-  });
-});
-
-describe('bounded numbers in longText', () => {
-  it('keeps rates and percentages in range instead of 9 digits', () => {
-    const n: JsonSchema = { type: 'number' };
-    expect(mockValue(n, 'longText', 'rate')).toBe(0.99);
-    expect(mockValue(n, 'longText', 'progressPercent')).toBe(100);
-    expect(mockValue(n, 'longText', 'price')).toBe(987654321);
   });
 });

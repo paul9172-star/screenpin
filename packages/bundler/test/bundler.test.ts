@@ -188,7 +188,17 @@ describe('api fixture stub', () => {
           api: [
             { kind: 'axios', match: '/api/users', shape: 'paged', fields: ['name'] },
             { kind: 'trpc', match: 'post.list', shape: 'list', fields: ['title'] },
-            { kind: 'supabase', match: 'posts', shape: 'list', fields: ['title'] },
+            {
+              kind: 'supabase',
+              match: 'posts',
+              shape: 'list',
+              fields: ['title'],
+              joins: [
+                { name: 'author', fields: ['id', 'name'], many: false },
+                { name: 'comments', fields: ['id', 'body'], many: true },
+              ],
+            },
+            { kind: 'trpc', match: 'post.feed', shape: 'paged', fields: ['title'], infinite: true },
           ],
         },
       },
@@ -223,6 +233,13 @@ describe('api fixture stub', () => {
     // Supabase PostgREST 행 배열 + auth user
     const rows = await (await g.fetch('https://x.supabase.co/rest/v1/posts?select=*')).json();
     expect(rows).toHaveLength(3);
+    // 조인 select 중첩: author는 객체, comments는 배열
+    expect(rows[0].author.name).toBeTruthy();
+    expect(rows[0].comments).toHaveLength(2);
+    // useInfiniteQuery 한 페이지
+    const feed = await (await g.fetch('/api/trpc/post.feed?input=%7B%7D')).json();
+    expect(feed.result.data.items).toHaveLength(3);
+    expect(feed.result.data.nextCursor).toBeNull();
     const user = await (await g.fetch('https://x.supabase.co/auth/v1/user')).json();
     expect(user.email).toBe('minsu.kim@example.com');
     // XHR (axios 기본 어댑터)
@@ -421,6 +438,37 @@ describe('fallbackHtml', () => {
     expect(fallbackHtml({ componentName: 'A', file: 'a.tsx', code: 'E_BUILD_FAIL', reason: 'x' })).not.toContain(
       'class="detail"',
     );
+  });
+});
+
+describe('fallbackHtml partial reproduction', () => {
+  it('shows bundled use-client children under the card via srcdoc', () => {
+    const html = fallbackHtml({
+      componentName: 'Page',
+      file: 'src/page.tsx',
+      code: 'E_SERVER_ONLY',
+      reason: 'async 컴포넌트(RSC)',
+      partials: [
+        {
+          name: 'Counter',
+          file: 'src/Counter.tsx',
+          html: '<!DOCTYPE html><html><body><button title="a & b">좋아요</button></body></html>',
+        },
+      ],
+    });
+    expect(html).toContain('격리 렌더 실패');
+    expect(html).toContain('클라이언트 경계 부분 렌더');
+    expect(html).toContain('Counter');
+    expect(html).toContain('src/Counter.tsx');
+    // srcdoc 안의 따옴표·&는 이스케이프되어 속성 밖으로 새지 않는다
+    expect(html).toContain('title=&quot;a &amp; b&quot;');
+    expect(html).not.toContain('title="a & b"');
+  });
+
+  it('keeps the plain card when there are no partials', () => {
+    const html = fallbackHtml({ componentName: 'Page', file: 'src/page.tsx', code: 'E_SERVER_ONLY', reason: 'x' });
+    expect(html).not.toContain('부분 렌더');
+    expect(html).not.toContain('<iframe');
   });
 });
 

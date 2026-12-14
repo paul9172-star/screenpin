@@ -14,6 +14,11 @@ export async function uploadRun(o: {
   outRoot: string;
   manifest: unknown;
   concurrency?: number;
+  /** shorten the viewer link life (default: viewer LINK_TTL_DAYS) */
+  linkDays?: number;
+  linkHours?: number;
+  /** optional password gate for the viewer link; sent once over HTTPS, stored only as a hash */
+  linkPassword?: string;
   fetchImpl?: typeof fetch;
 }): Promise<{ viewerUrl: string; files: number; bytes: number }> {
   const f = o.fetchImpl ?? fetch;
@@ -29,7 +34,14 @@ export async function uploadRun(o: {
     await call(`${api}/api/runs`, {
       method: 'POST',
       headers: { ...auth, 'content-type': 'application/json' },
-      body: JSON.stringify({ repo: o.repo, pr: o.pr, sha: o.sha }),
+      body: JSON.stringify({
+        repo: o.repo,
+        pr: o.pr,
+        sha: o.sha,
+        ...(o.linkDays ? { expiresInDays: o.linkDays } : {}),
+        ...(o.linkHours ? { expiresInHours: o.linkHours } : {}),
+        ...(o.linkPassword ? { password: o.linkPassword } : {}),
+      }),
     })
   ).json()) as { runId: string };
 

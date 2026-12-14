@@ -172,7 +172,7 @@ describe.skipIf(!hasSqlite)('pins and review', () => {
     const { pin } = (await res.json()) as any;
     expect(pin.sync_state).toBe('synced');
     expect(calls[0]!.url).toBe('https://api.github.com/repos/acme/shop/issues/7/comments');
-    expect(calls[0]!.body.body).toContain('📍 **김기획** (member, via Screenpin)');
+    expect(calls[0]!.body.body).toContain('📍 **김기획** (member, via Screenproof)');
     expect(calls[0]!.body.body).toContain('pin 42.1%, 63.5% · state=empty · viewport=375 · sha=abc1234');
     const list = (await (await get(handle, env, `/api/runs/${runId}/pins`, member)).json()) as any;
     expect(list.pins).toHaveLength(1);
@@ -348,6 +348,113 @@ describe.skipIf(!hasSqlite)('pilot hardening', () => {
     expect(ids).toEqual([live.runId]);
     const keys = [...(env.ARTIFACTS as any).store.keys()] as string[];
     expect(keys.every((k) => k.startsWith(`runs/${live.runId}/`))).toBe(true);
+  });
+});
+
+describe.skipIf(!hasSqlite)('link expiry and password gate', () => {
+  async function gatedRun(extra: Record<string, unknown>) {
+    const env = testEnv();
+    const handle = createHandler();
+    const created = await handle(
+      new Request(`${BASE}/api/runs`, {
+        method: 'POST',
+        headers: up,
+        body: JSON.stringify({ repo: 'acme/shop', pr: 7, sha: 'abc', ...extra }),
+      }),
+      env,
+    );
+    expect(created.status).toBe(201);
+    const { runId, expiresAt } = (await created.json()) as any;
+    await handle(
+      new Request(`${BASE}/api/runs/${runId}/complete`, {
+        method: 'POST',
+        headers: up,
+        body: JSON.stringify({ manifest: MANIFEST }),
+      }),
+      env,
+    );
+    const done = await env.DB.prepare('SELECT expires_at, password_hash FROM runs WHERE id = ?')
+      .bind(runId)
+      .first<any>();
+    return { env, handle, runId, expiresAt, row: done };
+  }
+
+  it('shortens link life per upload and clamps it', async () => {
+    const before = Date.now();
+    const { expiresAt, row } = await gatedRun({ expiresInHours: 2 });
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 2 * 3600_000);
+    expect(expiresAt).toBeLessThan(before + 2 * 3600_000 + 60_000);
+    expect(row.expires_at).toBe(expiresAt);
+    const clamped = await gatedRun({ expiresInDays: 999 });
+    expect(clamped.expiresAt - before).toBeLessThanOrEqual(90 * 86400_000 + 60_000);
+  });
+
+  it('gates member and guest links behind the password until unlocked', async () => {
+    const env = testEnv();
+    const handle = createHandler();
+    const created = await handle(
+      new Request(`${BASE}/api/runs`, {
+        method: 'POST',
+        headers: up,
+        body: JSON.stringify({ repo: 'acme/shop', pr: 7, sha: 'abc', password: 'open-sesame' }),
+      }),
+      env,
+    );
+    const { runId, passwordProtected } = (await created.json()) as any;
+    expect(passwordProtected).toBe(true);
+    const row = await env.DB.prepare('SELECT password_hash FROM runs WHERE id = ?').bind(runId).first<any>();
+    expect(row.password_hash).not.toContain('open-sesame');
+    const done = await handle(
+      new Request(`${BASE}/api/runs/${runId}/complete`, {
+        method: 'POST',
+        headers: up,
+        body: JSON.stringify({ manifest: MANIFEST }),
+      }),
+      env,
+    );
+    const member = new URL(((await done.json()) as any).viewerUrl).searchParams.get('t')!;
+
+    const page = await get(handle, env, `/r/${runId}`, member);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('data-locked="true"');
+    const lockedRes = await get(handle, env, `/api/runs/${runId}`, member);
+    expect(lockedRes.status).toBe(401);
+    expect(((await lockedRes.json()) as any).locked).toBe(true);
+    expect((await post(handle, env, `/api/runs/${runId}/unlock`, member, { password: 'wrong' })).status).toBe(401);
+
+    const unlocked = (await (
+      await post(handle, env, `/api/runs/${runId}/unlock`, member, { password: 'open-sesame' })
+    ).json()) as any;
+    expect(unlocked.token).toBeTruthy();
+    expect((await get(handle, env, `/api/runs/${runId}`, unlocked.token)).status).toBe(200);
+    // the original link stays locked; guest links inherit the gate
+    expect((await get(handle, env, `/api/runs/${runId}`, member)).status).toBe(401);
+    const guestUrl = (
+      (await (await post(handle, env, `/api/runs/${runId}/guest-links`, unlocked.token, { hours: 3 })).json()) as any
+    ).url;
+    const guest = new URL(guestUrl).searchParams.get('t')!;
+    expect((await get(handle, env, `/api/runs/${runId}`, guest)).status).toBe(401);
+    const guestUnlocked = (
+      (await (await post(handle, env, `/api/runs/${runId}/unlock`, guest, { password: 'open-sesame' })).json()) as any
+    ).token;
+    expect((await get(handle, env, `/api/runs/${runId}`, guestUnlocked)).status).toBe(200);
+  });
+
+  it('rejects too-short passwords and keeps ungated runs unchanged', async () => {
+    const env = testEnv();
+    const bad = await createHandler()(
+      new Request(`${BASE}/api/runs`, {
+        method: 'POST',
+        headers: up,
+        body: JSON.stringify({ repo: 'acme/shop', pr: 1, sha: 'x', password: 'abc' }),
+      }),
+      env,
+    );
+    expect(bad.status).toBe(400);
+    const { env: env2, handle, runId, member } = await uploadedRun();
+    expect((await get(handle, env2, `/api/runs/${runId}`, member)).status).toBe(200);
+    const page = await get(handle, env2, `/r/${runId}`, member);
+    expect(await page.text()).toContain('data-locked="false"');
   });
 });
 

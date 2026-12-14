@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   ERROR_COPY,
+  type FallbackPartial,
   type StateRender,
   bundleComponent,
   layoutProviders,
@@ -30,10 +31,11 @@ import {
   changedRanges,
   classify,
   findCandidates,
+  findClientChildren,
   findParent,
   generateStates,
   git,
-  inferApiMocks,
+  inferApiMocksDeep,
   isInside,
   literalHints,
   mergeBase,
@@ -81,6 +83,9 @@ export type RunOptions = {
   previewUrl?: string;
   /** hosted viewer API (apps/viewer); the upload token comes from SCREENPROOF_UPLOAD_TOKEN */
   upload?: string;
+  /** viewer link life override in days/hours (default: viewer setting) */
+  linkDays?: number;
+  linkHours?: number;
   /** open each bundle in headless Chrome and check every state (default true) */
   render?: boolean;
 };
@@ -116,6 +121,8 @@ export type ManifestComponent = {
   wrapped_by?: string;
   /** compound piece that needs a parent we could not supply: shown as "단독 렌더 불가" */
   needs_parent?: string;
+  /** 'use client' children bundled on their own and shown under the fallback card (partial reproduction) */
+  partial?: { name: string; file: string; export_name: string }[];
 };
 
 export type Manifest = {
@@ -332,14 +339,14 @@ async function runInner(o: RunOptions): Promise<number> {
       };
       log(`  ${i + 1}. ${c.displayName.padEnd(22)} ${rel}${entry.isNew ? ' (new)' : ''}`);
       log(`     ├ classify: ${cls.kind}${cls.kind === 'isolatable' ? '' : ` (${cls.reason})`}`);
-      const states = generateStates(m.props_schema, cls.providers, inferApiMocks(entry.sf.getFullText()));
+      const states = generateStates(m.props_schema, cls.providers, inferApiMocksDeep(entry.sf));
       statesById.set(c.id, states);
       m.state_coverage = states.coverage;
 
       const cacheable = Boolean(cacheDir && ctx.reactVersion && cls.kind !== 'needs_app_shell');
       if (cacheable) m.cache_key = keyFor(c, entry.sf);
       const hit: CacheMeta | null = cacheable ? restore(cacheDir!, m.cache_key!, outDir) : null;
-      const fallback = (code: string, reason: string, detail?: string) => {
+      const fallback = (code: string, reason: string, detail?: string, partials?: FallbackPartial[]) => {
         m.error = { code, message: reason };
         if (detail) m.classify_detail = detail;
         writeFallback(outDir, {
@@ -349,16 +356,67 @@ async function runInner(o: RunOptions): Promise<number> {
           reason,
           detail,
           previewUrl: o.previewUrl,
+          partials,
         });
-        m.bundle = { path: toPosix(path.relative(outRoot, path.join(outDir, 'index.html'))), bytes: 0, ms: 0 };
+        const bytes = fs.statSync(path.join(outDir, 'index.html')).size;
+        m.bundle = { path: toPosix(path.relative(outRoot, path.join(outDir, 'index.html'))), bytes, ms: 0 };
+      };
+      /**
+       * Partial reproduction: a server component cannot render without the app, but the
+       * 'use client' children it renders can. Bundle each on its own (state fixtures from
+       * its own props) and inline them under the fallback card. Children that fail to
+       * bundle are skipped; with none left the plain card stays.
+       */
+      const attemptPartials = async (): Promise<FallbackPartial[]> => {
+        const partials: FallbackPartial[] = [];
+        for (const child of findClientChildren(entry.sf, { root: projectRoot })) {
+          const childStates = generateStates(
+            applyLiteralHints(propsSchema(child.fn), literalHints(child.fn)),
+            child.providers,
+            inferApiMocksDeep(child.sf),
+          );
+          const res = await bundleComponent(
+            { file: child.file, exportName: child.exportName, displayName: child.name },
+            ctx,
+            {
+              outDir: path.join(outDir, 'partial', safeId(child.name)),
+              workDir: path.join(workRoot, `${safeId(c.id)}-partial-${safeId(child.name)}`),
+              timeoutMs: o.timeoutSec * 1000,
+              keepWorkDir: o.keep,
+              states: childStates,
+            },
+          );
+          if (!res.ok) {
+            log(`     ○ 클라이언트 자식 ${child.name} 부분 번들 실패: ${res.code}`);
+            continue;
+          }
+          partials.push({
+            name: child.name,
+            file: toPosix(child.relFile),
+            html: fs.readFileSync(res.htmlPath, 'utf8'),
+          });
+          m.partial = [
+            ...(m.partial ?? []),
+            { name: child.name, file: toPosix(child.relFile), export_name: child.exportName },
+          ];
+          m.warnings.push(...res.warnings.map((w) => `${child.name}: ${w}`));
+        }
+        // the partial bundles live inside the card (srcdoc); drop the loose copies
+        fs.rmSync(path.join(outDir, 'partial'), { recursive: true, force: true });
+        return partials;
       };
 
       if (!ctx.reactVersion) {
         fallback('E_NOT_REACT', '프로젝트에서 react를 찾지 못했습니다 (v1은 React·Next.js만 지원)');
         log('     └ fallback: React 프로젝트가 아닙니다');
       } else if (cls.kind === 'needs_app_shell') {
-        fallback('E_SERVER_ONLY', `${ERROR_COPY.E_SERVER_ONLY} (${cls.reason})`, cls.detail);
-        log('     └ fallback: 폴백 카드');
+        const partials = await attemptPartials();
+        fallback('E_SERVER_ONLY', `${ERROR_COPY.E_SERVER_ONLY} (${cls.reason})`, cls.detail, partials);
+        log(
+          partials.length
+            ? `     └ fallback: 폴백 카드 + 클라이언트 경계 부분 렌더 ${partials.map((x) => x.name).join(', ')}`
+            : '     └ fallback: 폴백 카드',
+        );
       } else if (hit) {
         m.status = 'ready';
         m.cached = true;
@@ -385,10 +443,12 @@ async function runInner(o: RunOptions): Promise<number> {
           log(`     ├ states: ${cov}`);
           log(`     └ bundle ✓ ${(res.bytes / 1024).toFixed(0)} KB · ${(res.ms / 1000).toFixed(1)}s`);
         } else {
+          const partials = res.code === 'E_SERVER_ONLY' ? await attemptPartials() : undefined;
           fallback(
             res.code,
             `${ERROR_COPY[res.code]} ${res.message}`.trim(),
             res.code === 'E_SERVER_ONLY' ? serverOnlyDetail(res.message) : undefined,
+            partials,
           );
           if (res.code === 'E_SERVER_ONLY') m.classify = 'needs_app_shell';
           log(`     └ bundle ✗ ${res.code} · ${res.message.slice(0, 120)}`);
@@ -605,6 +665,9 @@ async function runInner(o: RunOptions): Promise<number> {
         sha: headSha,
         outRoot,
         manifest,
+        linkDays: o.linkDays,
+        linkHours: o.linkHours,
+        linkPassword: process.env.SCREENPROOF_LINK_PASSWORD || undefined,
       });
       viewerUrl = up.viewerUrl;
       log(

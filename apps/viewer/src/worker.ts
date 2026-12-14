@@ -1,6 +1,5 @@
 import type { Env } from './env';
 import { pinCommentBody, postPrComment, verdictCommentBody } from './github';
-import { canComment, commentToken } from './githubApp';
 import { LIMITS, type Limit, clientOf, deleteRun, hit } from './limits';
 import { type Scope, type TokenClaims, inSeconds, safeEqual, signToken, verifyToken } from './token';
 import { viewerPage } from './ui/page';
@@ -14,11 +13,14 @@ import { viewerPage } from './ui/page';
  *   GET  /api/runs/:id?t=                member|guest   manifest + 15-min file token
  *   GET  /a/:id/<path>?t=                file           artifact, sandboxed by CSP (opaque origin)
  *   GET  /api/runs/:id/pins?t=           member|guest
- *   POST /api/runs/:id/pins?t=           member|guest   → also posted to the PR when a GitHub App or GITHUB_TOKEN is set
+ *   POST /api/runs/:id/pins?t=           member|guest   → also posted to the PR when GITHUB_TOKEN is set
  *   GET  /api/runs/:id/guest-links?t=    member         → { links }
  *   POST /api/runs/:id/guest-links?t=    member         { days?, name? } → { id, url, days }
  *   DELETE /api/runs/:id/guest-links/:g  member         revoke: the link stops working at once
  *   POST /api/runs/:id/verdict?t=        member|guest   { verdict, author, note? } → PR comment
+ *   POST /api/runs/:id/unlock?t=         member|guest   { password } → { token } (password-gated runs)
+ * A run may carry a password (set at upload): member/guest links then need one unlock before any data.
+ * Link expiry defaults to LINK_TTL_DAYS; an upload may shorten it (expiresInHours/expiresInDays).
  *   DELETE /api/runs/:id?t=              member         delete the run and its files now
  * Cron (wrangler.toml [triggers]): expired runs and abandoned uploads are deleted daily (limits.ts).
  * Writes are rate limited per run / repo / client (limits.ts) and answer 429 with Retry-After.
@@ -96,7 +98,23 @@ type RunRow = {
   status: string;
   created_at: number;
   expires_at: number;
+  password_hash?: string | null;
+  password_salt?: string | null;
 };
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+const unhex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (h) => Number.parseInt(h, 16));
+
+/** Salted PBKDF2 hash; the password itself is never stored or logged. */
+async function passwordHash(password: string, salt: Uint8Array): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations: 100_000 },
+    key,
+    256,
+  );
+  return hex(new Uint8Array(bits));
+}
 
 export type Deps = { fetch?: typeof fetch; now?: () => number };
 
@@ -144,10 +162,13 @@ export function createHandler(deps: Deps = {}) {
     return retry ? tooMany(retry) : null;
   };
 
-  const memberLink = async (env: Env, req: Request, runId: string, days: number) => {
-    const t = await signToken(env.SIGNING_KEY, { r: runId, s: 'member', e: inSeconds(days * 86400, now()) });
+  const memberLink = async (env: Env, req: Request, runId: string, expiresAtMs: number) => {
+    const t = await signToken(env.SIGNING_KEY, { r: runId, s: 'member', e: Math.floor(expiresAtMs / 1000) });
     return `${origin(env, req)}/r/${runId}?t=${encodeURIComponent(t)}`;
   };
+
+  /** True when the run is password-gated and this token has not unlocked it yet. */
+  const locked = (run: RunRow, claims: TokenClaims) => Boolean(run.password_hash) && claims.u !== 1;
 
   /** A new revocable guest link (invite), or the run's shared link for PR comments (kind 'pr', reused). */
   const guestLink = async (
@@ -159,7 +180,11 @@ export function createHandler(deps: Deps = {}) {
   ) => {
     const kind = opts.kind ?? 'invite';
     let id: string | null = null;
-    let expiresAt = now() + days * 86400_000;
+    // a guest link never outlives its run
+    const runRow = await env.DB.prepare('SELECT expires_at FROM runs WHERE id = ?')
+      .bind(runId)
+      .first<{ expires_at: number }>();
+    let expiresAt = Math.min(now() + days * 86400_000, runRow?.expires_at ?? Number.POSITIVE_INFINITY);
     if (kind === 'pr') {
       const row = await env.DB.prepare(
         "SELECT id, expires_at FROM guest_links WHERE run_id = ? AND kind = 'pr' AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
@@ -196,7 +221,14 @@ export function createHandler(deps: Deps = {}) {
       // ---- upload (GitHub Action) ----
       if (method === 'POST' && url.pathname === '/api/runs') {
         if (!uploader(env, req)) return fail(401, '업로드 토큰이 올바르지 않습니다');
-        const body = (await req.json().catch(() => null)) as { repo?: string; pr?: number; sha?: string } | null;
+        const body = (await req.json().catch(() => null)) as {
+          repo?: string;
+          pr?: number;
+          sha?: string;
+          expiresInDays?: number;
+          expiresInHours?: number;
+          password?: string;
+        } | null;
         if (!body?.repo || !/^[\w.-]+\/[\w.-]+$/.test(body.repo) || !Number.isInteger(body.pr) || !body.sha)
           return fail(400, 'repo(owner/name), pr(숫자), sha가 필요합니다');
         const allowed = (env.ALLOWED_REPOS ?? '')
@@ -206,14 +238,36 @@ export function createHandler(deps: Deps = {}) {
         if (allowed.length && !allowed.includes(body.repo)) return fail(403, '허용되지 않은 레포입니다');
         const over = await limited(env, `run:${body.repo}`, LIMITS.runHour);
         if (over) return over;
+        const password = body.password ? String(body.password) : '';
+        if (password && (password.length < 4 || password.length > 128))
+          return fail(400, '비밀번호는 4~128자로 입력해 주세요');
+        const hours = Number(body.expiresInHours);
+        const days = Number(body.expiresInDays);
+        const ttlMs =
+          hours > 0
+            ? Math.min(Math.max(Math.round(hours), 1), 90 * 24) * 3600_000
+            : days > 0
+              ? Math.min(Math.max(Math.round(days), 1), 90) * 86400_000
+              : ttlDays(env) * 86400_000;
         const id = randomId();
         const t = now();
+        const salt = password ? crypto.getRandomValues(new Uint8Array(16)) : null;
         await env.DB.prepare(
-          'INSERT INTO runs (id, repo, pr, sha, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO runs (id, repo, pr, sha, status, created_at, expires_at, password_hash, password_salt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
-          .bind(id, body.repo, body.pr, String(body.sha).slice(0, 40), 'uploading', t, t + ttlDays(env) * 86400_000)
+          .bind(
+            id,
+            body.repo,
+            body.pr,
+            String(body.sha).slice(0, 40),
+            'uploading',
+            t,
+            t + ttlMs,
+            salt ? await passwordHash(password, salt) : null,
+            salt ? hex(salt) : null,
+          )
           .run();
-        return json({ runId: id }, 201);
+        return json({ runId: id, expiresAt: t + ttlMs, passwordProtected: Boolean(password) }, 201);
       }
 
       if (parts[0] === 'api' && parts[1] === 'runs' && parts[2]) {
@@ -254,7 +308,7 @@ export function createHandler(deps: Deps = {}) {
             httpMetadata: { contentType: CONTENT_TYPES.json },
           });
           await env.DB.prepare("UPDATE runs SET status = 'ready' WHERE id = ?").bind(runId).run();
-          return json({ viewerUrl: await memberLink(env, req, runId, ttlDays(env)) });
+          return json({ viewerUrl: await memberLink(env, req, runId, run.expires_at), expiresAt: run.expires_at });
         }
 
         // ---- viewer API ----
@@ -262,6 +316,23 @@ export function createHandler(deps: Deps = {}) {
         if (!claims) return fail(401, '링크가 만료됐거나 올바르지 않습니다');
         const run = await getRun(env, runId);
         if (!run || run.status !== 'ready') return fail(404, '실행을 찾지 못했습니다');
+
+        if (method === 'POST' && rest[0] === 'unlock' && rest.length === 1) {
+          if (!run.password_hash) return json({ ok: true, token: null });
+          const over = await limited(env, `unlock:${runId}:${clientOf(req)}`, LIMITS.unlockMinute);
+          if (over) return over;
+          const b = (await req.json().catch(() => null)) as { password?: string } | null;
+          const given = String(b?.password ?? '');
+          const hash = given ? await passwordHash(given, unhex(run.password_salt ?? '')) : '';
+          if (!safeEqual(hash, run.password_hash)) return fail(401, '비밀번호가 올바르지 않습니다');
+          const token = await signToken(env.SIGNING_KEY, {
+            ...claims,
+            u: 1,
+            e: Math.min(claims.e, Math.floor(run.expires_at / 1000)),
+          });
+          return json({ ok: true, token });
+        }
+        if (locked(run, claims)) return json({ error: '비밀번호가 필요합니다', locked: true }, 401);
 
         if (method === 'GET' && rest.length === 0) {
           const obj = await env.ARTIFACTS.get(`runs/${runId}/manifest.json`);
@@ -320,12 +391,11 @@ export function createHandler(deps: Deps = {}) {
             .bind(id, runId, component, state, viewport, x, y, body, author, kind, now())
             .run();
           let sync: 'local' | 'synced' | 'failed' = 'local';
-          if (canComment(env)) {
+          if (env.GITHUB_TOKEN) {
             try {
-              const token = (await commentToken(env, run.repo, fetchImpl, now()))!;
               const link = `${(await guestLink(env, req, runId, ttlDays(env), { kind: 'pr' })).url}#c=${encodeURIComponent(component)}&s=${state}&pin=${id}`;
               const commentId = await postPrComment(
-                token,
+                env.GITHUB_TOKEN,
                 run.repo,
                 run.pr,
                 pinCommentBody({ component, state, viewport, x, y, body, author, authorKind: kind }, run.sha, link),
@@ -372,11 +442,15 @@ export function createHandler(deps: Deps = {}) {
           if (method === 'POST' && rest.length === 1) {
             const over = await limited(env, `invite:${runId}`, LIMITS.inviteHour);
             if (over) return over;
-            const b = (await req.json().catch(() => ({}))) as { days?: number; name?: string };
-            const days = Math.min(Math.max(Math.round(Number(b.days) || 7), 1), 30);
+            const b = (await req.json().catch(() => ({}))) as { days?: number; hours?: number; name?: string };
+            const hours = Number(b.hours);
+            const days =
+              hours > 0
+                ? Math.min(Math.max(Math.round(hours), 1), 30 * 24) / 24
+                : Math.min(Math.max(Math.round(Number(b.days) || 7), 1), 30);
             const name = b.name ? String(b.name).trim().slice(0, 60) || undefined : undefined;
             const link = await guestLink(env, req, runId, days, { name });
-            return json({ id: link.id, url: link.url, days }, 201);
+            return json({ id: link.id, url: link.url, days, expiresAt: link.expiresAt }, 201);
           }
           if (method === 'DELETE' && rest.length === 2) {
             const res = await env.DB.prepare(
@@ -400,7 +474,7 @@ export function createHandler(deps: Deps = {}) {
           const verdict = b?.verdict === 'approve' || b?.verdict === 'changes' ? b.verdict : null;
           const author = String(b?.author ?? claims.n ?? '').trim();
           if (!verdict || !author) return fail(400, 'verdict(approve|changes)와 이름이 필요합니다');
-          if (!canComment(env)) return fail(409, 'GitHub 연동이 설정되지 않았습니다 (GitHub App 또는 GITHUB_TOKEN)');
+          if (!env.GITHUB_TOKEN) return fail(409, 'GitHub 연동이 설정되지 않았습니다 (GITHUB_TOKEN)');
           const over = await limited(env, `verdict:${runId}`, LIMITS.verdictHour);
           if (over) return over;
           const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM pins WHERE run_id = ?')
@@ -409,7 +483,7 @@ export function createHandler(deps: Deps = {}) {
           const link = (await guestLink(env, req, runId, ttlDays(env), { kind: 'pr' })).url;
           const kind = claims.s === 'member' ? 'member' : 'guest';
           await postPrComment(
-            (await commentToken(env, run.repo, fetchImpl, now()))!,
+            env.GITHUB_TOKEN,
             run.repo,
             run.pr,
             verdictCommentBody(
@@ -427,7 +501,11 @@ export function createHandler(deps: Deps = {}) {
       if (method === 'GET' && parts[0] === 'r' && parts[1]) {
         const claims = await claimsFor(env, req, parts[1], ['member', 'guest']);
         const run = claims ? await getRun(env, parts[1]) : null;
-        const html = viewerPage({ runId: parts[1], ok: Boolean(claims && run && run.status === 'ready') });
+        const html = viewerPage({
+          runId: parts[1],
+          ok: Boolean(claims && run && run.status === 'ready'),
+          locked: Boolean(claims && run && locked(run, claims)),
+        });
         return new Response(html, {
           status: claims && run ? 200 : 401,
           headers: {

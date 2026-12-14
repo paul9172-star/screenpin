@@ -7,7 +7,8 @@
 
 export type Scope = 'member' | 'guest' | 'file';
 /** g: guest link id (guest scope only) — checked against D1 so a link can be revoked */
-export type TokenClaims = { r: string; s: Scope; e: number; n?: string; g?: string };
+/** u: password gate passed for this run (only set by the unlock endpoint) */
+export type TokenClaims = { r: string; s: Scope; e: number; n?: string; g?: string; u?: 1 };
 
 const enc = new TextEncoder();
 
