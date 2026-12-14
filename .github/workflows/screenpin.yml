@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: 20
           cache: pnpm
-      # the action from this checkout (same as `uses: paul9172-star/screenpin@main` in other repos)
+      # the action from this checkout (same as `uses: paul9172-star/screenpin@v1` in other repos)
       - uses: ./
         with:
           mode: render
@@ -61,3 +61,58 @@ jobs:
           # hosted viewer (docs/DEPLOY.md): uploads only when both are set, otherwise links the artifact zip
           viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
           upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
+
+  # S2: exercise mode: all (render -> publish in one job) in real Actions.
+  # Runs after publish so both jobs update the same sticky comment (same marker)
+  # sequentially instead of racing to create two. Viewer/upload stay empty:
+  # the artifact-zip link path is what gets verified here.
+  all-mode:
+    needs: publish
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      # the render step inside the action must not see any token in its env
+      - name: Render step env has no tokens
+        run: |
+          awk '/Render changed screens/,/Keep artifacts/' action.yml > /tmp/render-step.yml
+          if grep -Eq 'GITHUB_TOKEN|SCREENPIN_UPLOAD_TOKEN|github-token|upload-token' /tmp/render-step.yml; then
+            echo "::error::render 단계 환경에 토큰이 있습니다"; cat /tmp/render-step.yml; exit 1
+          fi
+          if env | grep -Eq '^(GITHUB_TOKEN|SCREENPIN_UPLOAD_TOKEN)='; then
+            echo "::error::job 환경에 토큰이 새어 있습니다"; exit 1
+          fi
+      - uses: ./
+        with:
+          mode: all
+          root: examples/demo-next
+          viewer-url: ""
+          upload-token: ""
+      - name: Verify publish.json and single sticky comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          test -f examples/demo-next/.pr-artifact/publish.json || { echo "::error::publish.json이 없습니다"; exit 1; }
+          test -f examples/demo-next/.pr-artifact/comment.md || { echo "::error::comment.md가 없습니다 (publish 단계 미실행 의심)"; exit 1; }
+          if [ "$IS_FORK" = "true" ]; then
+            echo "::notice::포크 PR이라 코멘트는 E_PERMISSION으로 생략될 수 있습니다"
+            exit 0
+          fi
+          count=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.body | contains(\"screenpin:bot v1 repo=$REPO pr=$PR\"))] | length")
+          echo "sticky 코멘트 수: $count"
+          test "$count" = "1" || { echo "::error::sticky 코멘트가 정확히 1개여야 합니다 (현재 $count)"; exit 1; }
