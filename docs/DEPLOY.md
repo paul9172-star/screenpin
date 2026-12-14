@@ -3,7 +3,9 @@
 PR 코멘트에 "뷰어에서 검수하기" 링크가 달리게 하는 설정입니다. 한 번만 하면 되고, 10~15분 걸립니다.
 코드는 `apps/viewer`에 모두 준비돼 있어서, 여기서는 **계정을 만들고 키를 넣는 일**만 합니다.
 
-> 배포하지 않아도 Screenproof는 지금처럼 동작합니다. 그 경우 코멘트에는 아티팩트 zip 링크가 달립니다.
+> 배포하지 않아도 Screenpin는 지금처럼 동작합니다. 그 경우 코멘트에는 아티팩트 zip 링크가 달립니다.
+
+> Cloudflare에 만드는 Worker·R2·D1 이름은 이전 이름(`screenproof-…`)을 그대로 씁니다. 이미 배포된 뷰어 주소를 바꾸지 않기 위해서입니다.
 
 ## 준비물
 
@@ -15,7 +17,7 @@ PR 코멘트에 "뷰어에서 검수하기" 링크가 달리게 하는 설정입
 ## 1. Cloudflare 로그인
 
 ```bash
-cd screenproof/apps/viewer
+cd screenpin/apps/viewer
 npx wrangler login
 ```
 
@@ -37,7 +39,18 @@ npx wrangler d1 create screenproof
 npx wrangler d1 migrations apply screenproof --remote
 ```
 
-## 3. 비밀 값 넣기
+## 3. 배포
+
+```bash
+npx wrangler deploy
+```
+
+마지막에 나오는 주소(예: `https://screenproof-viewer.<계정>.workers.dev`)를 복사합니다. 주소 끝에 `/healthz`를 붙여 열었을 때 `ok`가 나오면 성공입니다.
+출력에 `schedule: 17 18 * * *`가 보이면 매일 새벽 정리 작업(아래 "운영")도 등록된 것입니다.
+
+비밀 값은 다음 단계에서 넣습니다. 아직 없는 Worker에 비밀 값을 먼저 넣으면 "새로 만들까요?"라는 질문이 끼어들어 값이 꼬일 수 있어서, 배포를 먼저 합니다.
+
+## 4. 비밀 값 넣기
 
 ```bash
 openssl rand -hex 32 | npx wrangler secret put SIGNING_KEY
@@ -50,26 +63,12 @@ npx wrangler secret put UPLOAD_TOKEN < upload-token.txt
 업로드를 허용할 레포를 정합니다. 쉼표로 여러 개를 적을 수 있습니다. 비공개 레포 이름이 코드에 남지 않도록 파일이 아니라 비밀 값으로 넣습니다.
 
 ```bash
-npx wrangler secret put ALLOWED_REPOS
-# 입력 예: 내계정/내레포,내계정/screenproof
+printf '내계정/내레포,내계정/screenpin' | npx wrangler secret put ALLOWED_REPOS
 ```
 
-핀 코멘트·승인 의사를 PR 댓글로도 남기려면 (선택) 댓글을 쓸 GitHub 토큰을 넣습니다.
-fine-grained 토큰을 만들고 **Repository access는 댓글을 달 레포만**, 권한은 **Pull requests: Read and write** 하나만 줍니다.
-본인 계정으로 만든 토큰이면 댓글이 본인 이름으로 달립니다 (봇 이름으로 달리게 하려면 봇 계정에서 만드세요).
+핀 코멘트·승인 의사를 PR 댓글로도 남기려면 (선택) 아래 "PR 댓글 연동" 중 하나를 설정합니다.
 
-```bash
-npx wrangler secret put GITHUB_TOKEN
-```
-
-## 4. 배포
-
-```bash
-npx wrangler deploy
-```
-
-마지막에 나오는 주소(예: `https://screenproof-viewer.<계정>.workers.dev`)를 복사합니다. 주소 끝에 `/healthz`를 붙여 열었을 때 `ok`가 나오면 성공입니다.
-출력에 `schedule: 17 18 * * *`가 보이면 매일 새벽 정리 작업(아래 "운영")도 등록된 것입니다.
+다 넣은 뒤 `npx wrangler secret list`로 확인하고, `/healthz`가 여전히 `ok`인지 봅니다. 비밀 값은 넣는 즉시 반영돼서 다시 배포할 필요가 없습니다.
 
 ## 5. GitHub 레포에 연결
 
@@ -79,28 +78,71 @@ npx wrangler deploy
 
 | 종류 | 이름 | 값 |
 |---|---|---|
-| Secret | `SCREENPROOF_UPLOAD_TOKEN` | `upload-token.txt`의 값 |
-| Variable (Variables 탭) | `SCREENPROOF_VIEWER_URL` | 4단계의 주소 (끝 `/` 없이) |
-| Secret | `SCREENPROOF_REPO_TOKEN` | screenproof 레포가 **비공개인 동안만**. fine-grained 토큰, Repository access는 `screenproof` 하나, 권한은 **Contents: Read-only** |
+| Secret | `SCREENPIN_UPLOAD_TOKEN` | `upload-token.txt`의 값 |
+| Variable (Variables 탭) | `SCREENPIN_VIEWER_URL` | 3단계의 주소 (끝 `/` 없이) |
 
-### 5-2. 워크플로
+### 5-2. 워크플로와 설정 초안: `screenpin init`
 
-[`docs/workflows/screenproof.yml`](workflows/screenproof.yml)을 대상 레포의 `.github/workflows/screenproof.yml`로 복사해 **기본 브랜치(main)에 먼저** 올립니다.
-PR 브랜치는 main에서 새로 따야 워크플로가 들어 있습니다. ✏️ 표시가 있는 세 곳(화면 폴더, Node 버전, 설치 명령)은 레포에 맞게 고칩니다.
-기본값은 npm, Node 22, `app/`·`src/`·`design-system/` 폴더 기준입니다.
+대상 레포 폴더에서 실행하면 그 레포에 맞춘 파일 두 개를 만들어 줍니다 (패키지 매니저, Node 버전, 화면 폴더, 모노레포 앱 폴더를 자동으로 맞춥니다).
 
-`screenproof.config.ts`는 선택입니다. 앱 전용 Provider(로그인 세션, 데이터 클라이언트 등)가 없으면 화면을 못 그리는 컴포넌트가 있을 때만 추가하세요.
+```bash
+npx screenpin init                 # 레포 루트가 앱이면
+npx screenpin init --root apps/web # 모노레포면 앱 폴더
+npx screenpin init --dry-run       # 쓰지 않고 내용만 보기
+```
+
+- `.github/workflows/screenpin.yml`: PR마다 Screenpin Action(`paul9172-star/screenpin@main`)을 돌립니다
+- `screenpin.config.ts`: 자동 감지 결과를 주석으로 적은 설정 초안 (모두 선택 항목, 필요 없으면 지워도 됨)
+
+npm 패키지를 아직 올리지 않았다면 [`docs/workflows/screenpin.yml`](workflows/screenpin.yml)을 복사해도 같습니다 (npm, Node 22, `app/`·`src/`·`design-system/` 기준).
+두 파일은 **기본 브랜치(main)에 먼저** 올리세요. PR 브랜치는 그 뒤에 main에서 딴 것부터 워크플로가 들어 있습니다.
+
+### 5-3. screenpin 레포가 비공개인 동안 (한 번만)
+
+다른 레포의 워크플로가 비공개 레포의 Action을 쓰려면 허락이 필요합니다.
+**screenpin 레포 → Settings → Actions → General → Access**에서
+**"Accessible from repositories owned by the user 'paul9172-star'"**를 고르고 Save.
+이렇게 하면 예전 방식의 `SCREENPIN_REPO_TOKEN`은 필요 없습니다 (이미 넣었다면 지워도 됩니다).
 
 ## 6. 확인
 
 **Draft가 아닌 일반 PR**로 화면 파일을 하나 고쳐 올립니다 (Draft는 건너뜁니다. Draft로 열었다면 "Ready for review"를 누르세요).
-Screenproof 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 성공입니다. 링크를 열어 상태를 바꿔 보고, 📍 코멘트로 핀을 하나 찍어 보세요.
-3단계에서 `GITHUB_TOKEN`을 넣었다면 PR에 댓글이 달립니다.
+Screenpin 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 성공입니다. 링크를 열어 상태를 바꿔 보고, 📍 코멘트로 핀을 하나 찍어 보세요.
+"PR 댓글 연동"을 설정했다면 PR에 댓글이 달립니다.
 
 안 될 때:
-- 링크 대신 "아티팩트 다운로드"만 보이면: `SCREENPROOF_VIEWER_URL`(Variable)과 `SCREENPROOF_UPLOAD_TOKEN`(Secret)이 둘 다 있는지, 종류가 바뀌지 않았는지 확인하세요.
+- 링크 대신 "아티팩트 다운로드"만 보이면: `SCREENPIN_VIEWER_URL`(Variable)과 `SCREENPIN_UPLOAD_TOKEN`(Secret)이 둘 다 있는지, 종류가 바뀌지 않았는지 확인하세요.
 - Actions 로그에 `허용되지 않은 레포입니다`: `npx wrangler secret put ALLOWED_REPOS`로 그 레포를 목록에 넣으세요 (다시 배포할 필요 없음).
-- `Checkout Screenproof` 단계 실패: `SCREENPROOF_REPO_TOKEN`의 레포 범위와 Contents 읽기 권한을 확인하세요.
+- `Unable to resolve action paul9172-star/screenpin` 오류: 5-3의 Access 설정을 확인하세요.
+
+## PR 댓글 연동 (선택)
+
+뷰어에서 찍은 핀과 승인 의사를 PR 댓글로도 남깁니다. 둘 중 하나만 하면 됩니다. 둘 다 있으면 GitHub App을 씁니다.
+
+### A. GitHub App (권장: 댓글이 `앱이름[bot]`으로 달림)
+
+1. GitHub → Settings → Developer settings → **GitHub Apps → New GitHub App**
+   - GitHub App name: 겹치지 않는 이름 (예: `screenpin-내계정`)
+   - Homepage URL: 뷰어 주소
+   - Webhook: **Active 체크 해제**
+   - Repository permissions → **Pull requests: Read and write** (나머지는 No access)
+   - Where can this GitHub App be installed: **Only on this account**
+2. 만든 뒤 **App ID**를 확인하고, 아래 **Generate a private key**로 `.pem` 파일을 받습니다.
+3. 왼쪽 **Install App** → 댓글을 달 레포만 골라 설치합니다.
+4. 뷰어에 넣습니다 (`apps/viewer`에서):
+   ```bash
+   printf '<App ID>' | npx wrangler secret put GITHUB_APP_ID
+   npx wrangler secret put GITHUB_APP_PRIVATE_KEY < ~/Downloads/<앱이름>.<날짜>.private-key.pem
+   ```
+   넣은 뒤 `.pem` 파일은 지우세요.
+
+### B. 개인 토큰 (간단: 댓글이 토큰 주인 이름으로 달림)
+
+fine-grained 토큰을 만들고 **Repository access는 댓글을 달 레포만**, 권한은 **Pull requests: Read and write** 하나만 줍니다.
+
+```bash
+npx wrangler secret put GITHUB_TOKEN
+```
 
 ## 운영
 
@@ -112,7 +154,7 @@ Screenproof 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 �
 ## 보안 메모
 
 - 링크는 서명돼 있고 만료됩니다: PR 코멘트 링크 30일(`LINK_TTL_DAYS`, 업로드 때 `--link-days`·`--link-hours`로 단축 가능), 게스트 링크 1시간~30일, 미리보기 iframe은 15분. 게스트 링크는 실행 만료를 넘기지 않습니다.
-- `SCREENPROOF_LINK_PASSWORD`를 주면 그 실행의 멤버·게스트 링크 모두 비밀번호를 한 번 입력해야 열립니다. 비밀번호는 솔트 붙인 PBKDF2 해시로만 저장되고, 시도 횟수는 분당 10회로 제한됩니다. 마이그레이션 `0003_link_password.sql` 적용이 필요합니다.
+- `SCREENPIN_LINK_PASSWORD`를 주면 그 실행의 멤버·게스트 링크 모두 비밀번호를 한 번 입력해야 열립니다. 비밀번호는 솔트 붙인 PBKDF2 해시로만 저장되고, 시도 횟수는 분당 10회로 제한됩니다. 마이그레이션 `0003_link_password.sql` 적용이 필요합니다.
 - 게스트 링크는 서명에 더해 D1의 링크 기록을 확인하므로, 취소하면 즉시 막힙니다. 멤버 링크(PR 코멘트)는 실행을 지우거나 만료될 때까지 유효합니다.
 - 미리보기는 별도 출처(opaque origin)에서 돌고 네트워크를 쓸 수 없습니다 (CSP `sandbox`, `connect-src 'none'`).
 - 비공개 레포의 화면도 뷰어 링크를 가진 사람은 볼 수 있습니다. 링크를 외부에 붙여 넣지 마세요.
@@ -122,7 +164,7 @@ Screenproof 코멘트에 **"🔗 뷰어에서 검수하기"**가 나타나면 �
 배포 전에 화면만 보고 싶다면:
 
 ```bash
-pnpm --filter @screenproof/viewer dev -- --from <프로젝트>/.pr-artifact
+pnpm --filter @screenpin/viewer dev -- --from <프로젝트>/.pr-artifact
 ```
 
 출력되는 `VIEWER` 링크를 브라우저로 엽니다 (메모리 저장소라 서버를 끄면 사라집니다).
