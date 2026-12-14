@@ -50,7 +50,8 @@ export async function uploadRun(o: {
     fs.existsSync(d)
       ? fs
           .readdirSync(d, { withFileTypes: true })
-          .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
+          // regular files only: a symlink in a PR-built artifact could point anywhere on the runner
+          .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.isFile() ? [path.join(d, e.name)] : []))
       : [];
   const files = walk(root);
   let bytes = 0;

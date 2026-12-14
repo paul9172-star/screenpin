@@ -81,6 +81,7 @@ export function testEnv(extra: Partial<Env> = {}): Env {
     DB: sqliteD1(),
     SIGNING_KEY: 'test-signing-key-0123456789abcdef',
     UPLOAD_TOKEN: 'upload-secret',
+    ALLOWED_REPOS: 'acme/shop',
     ...extra,
   };
 }

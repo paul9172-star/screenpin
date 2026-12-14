@@ -100,6 +100,43 @@ describe.skipIf(!hasSqlite)('upload', () => {
   });
 });
 
+describe.skipIf(!hasSqlite)('upload auth is bound to a repo', () => {
+  const create = (env: ReturnType<typeof testEnv>, token: string, repo: string) =>
+    createHandler()(
+      new Request(`${BASE}/api/runs`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ repo, pr: 1, sha: 'abc' }),
+      }),
+      env,
+    );
+
+  it('refuses the shared token when no repo is allowed', async () => {
+    expect((await create(testEnv({ ALLOWED_REPOS: '' }), 'upload-secret', 'acme/shop')).status).toBe(403);
+  });
+
+  it('a per-repo token works only for its repo', async () => {
+    const env = testEnv({ UPLOAD_TOKENS: 'acme/shop=shop-tok,acme/blog=blog-tok', ALLOWED_REPOS: '' });
+    expect((await create(env, 'shop-tok', 'acme/shop')).status).toBe(201);
+    expect((await create(env, 'shop-tok', 'acme/blog')).status).toBe(401);
+    // the shared token cannot stand in for a repo that has its own
+    expect((await create(env, 'upload-secret', 'acme/shop')).status).toBe(401);
+  });
+
+  it('a run cannot be completed twice', async () => {
+    const { env, handle, runId } = await uploadedRun();
+    const again = await handle(
+      new Request(`${BASE}/api/runs/${runId}/complete`, {
+        method: 'POST',
+        headers: up,
+        body: JSON.stringify({ manifest: { components: [] } }),
+      }),
+      env,
+    );
+    expect(again.status).toBe(409);
+  });
+});
+
 describe.skipIf(!hasSqlite)('viewer access', () => {
   it('serves the page and manifest with a member link, without props schemas', async () => {
     const { env, handle, runId, member } = await uploadedRun();
@@ -203,6 +240,10 @@ describe.skipIf(!hasSqlite)('pins and review', () => {
     expect(g.scope).toBe('guest');
     expect(g.name).toBe('박디자인');
     expect((await post(handle, env, `/api/runs/${runId}/guest-links`, guest, {})).status).toBe(403);
+    // guests cannot post approve / request-changes comments through the bot
+    expect(
+      (await post(handle, env, `/api/runs/${runId}/verdict`, guest, { verdict: 'approve', author: 'x' })).status,
+    ).toBe(403);
     const pin = (await (
       await post(handle, env, `/api/runs/${runId}/pins`, guest, {
         componentId: 'EmptyCart',
@@ -297,7 +338,7 @@ describe.skipIf(!hasSqlite)('pilot hardening', () => {
   });
 
   it('limits new runs per repo per hour', async () => {
-    const env = testEnv();
+    const env = testEnv({ ALLOWED_REPOS: 'acme/busy' });
     const handle = createHandler();
     const create = () =>
       handle(

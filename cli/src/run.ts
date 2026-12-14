@@ -51,17 +51,10 @@ import {
   toPosix,
   topLevel,
 } from '@screenpin/core';
-import {
-  type CommentComponent,
-  GitHubApiError,
-  commentsApi,
-  renderComment,
-  renderNoUiComment,
-  upsertComment,
-} from '@screenpin/github';
+import { type CommentComponent, type CommentInput, renderComment, renderNoUiComment } from '@screenpin/github';
 import { Project, type SourceFile, ts } from 'ts-morph';
 import { type CacheMeta, cacheKey, restore, store } from './cache';
-import { uploadRun } from './upload';
+import { DRAFT_FILE, type PublishDraft, postComment, uploadIfConfigured, withViewer } from './publish';
 
 export const VERSION = '0.1.0';
 
@@ -268,7 +261,10 @@ async function runInner(o: RunOptions): Promise<number> {
     log('▸ UI 변경 없음');
     manifest.duration_ms = Date.now() - t0;
     fs.writeFileSync(path.join(outRoot, 'manifest.json'), JSON.stringify(manifest, null, 2));
-    if (o.comment && o.pr && repo) await postComment(o, repo, renderNoUiComment(repo, o.pr, headSha, VERSION), log);
+    const draft: PublishDraft = { schema: 1, version: VERSION, noUi: true };
+    fs.writeFileSync(path.join(outRoot, DRAFT_FILE), JSON.stringify(draft));
+    if (o.comment && !o.dryRun && o.pr && repo)
+      await postComment({ pr: o.pr }, repo, renderNoUiComment(repo, o.pr, headSha, VERSION), log);
     if (o.json) process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
     log(`✔ done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
     return 0;
@@ -656,33 +652,7 @@ async function runInner(o: RunOptions): Promise<number> {
   log(`▸ artifacts → ${outRoot}`);
   for (const x of manifest.components) if (x.bundle) log(`  · ${x.display_name}: ${path.join(outRoot, x.bundle.path)}`);
 
-  // hosted viewer: one link per run instead of "download the artifact zip". A failed upload never fails the run.
-  let viewerUrl: string | undefined;
-  const uploadToken = envValue('UPLOAD_TOKEN');
-  if (o.upload && uploadToken && manifest.components.length) {
-    try {
-      const up = await uploadRun({
-        api: o.upload,
-        token: uploadToken,
-        repo: repo ?? 'local/repo',
-        pr: o.pr ?? 0,
-        sha: headSha,
-        outRoot,
-        manifest,
-        linkDays: o.linkDays,
-        linkHours: o.linkHours,
-        linkPassword: envValue('LINK_PASSWORD'),
-      });
-      viewerUrl = up.viewerUrl;
-      log(
-        `▸ viewer: ${up.files}개 파일 (${(up.bytes / 1024 / 1024).toFixed(1)}MB) 업로드 → ${viewerUrl.split('?')[0]}`,
-      );
-    } catch (e) {
-      log(`⚠ 뷰어 업로드를 건너뜁니다: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
-    }
-  } else if (o.upload && !uploadToken) log('⚠ --upload에는 SCREENPIN_UPLOAD_TOKEN 환경변수가 필요합니다');
-
-  if (o.comment || o.dryRun) {
+  {
     const runUrl =
       process.env.GITHUB_RUN_ID && process.env.GITHUB_REPOSITORY
         ? `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
@@ -718,15 +688,10 @@ async function runInner(o: RunOptions): Promise<number> {
           : undefined,
       states:
         x.status === 'ready' ? x.state_coverage.map((c) => ({ state: c.state, effective: c.effective })) : undefined,
-      // route groups put parentheses in ids, which would end a markdown link early
-      link: viewerUrl
-        ? `${viewerUrl}#c=${encodeURIComponent(x.id).replace(/\(/g, '%28').replace(/\)/g, '%29')}`
-        : x.status === 'fallback'
-          ? o.previewUrl
-          : runUrl,
-      linkLabel: viewerUrl
-        ? '뷰어에서 보기'
-        : x.status === 'fallback'
+      // without a hosted viewer; withViewer() replaces these when an upload succeeds
+      link: x.status === 'fallback' ? o.previewUrl : runUrl,
+      linkLabel:
+        x.status === 'fallback'
           ? o.previewUrl
             ? 'Preview에서 보기'
             : undefined
@@ -734,7 +699,7 @@ async function runInner(o: RunOptions): Promise<number> {
             ? '아티팩트 받기'
             : undefined,
     }));
-    const body = renderComment({
+    const input: CommentInput = {
       repo: repo ?? 'local/repo',
       pr: o.pr ?? 0,
       headSha,
@@ -745,7 +710,6 @@ async function runInner(o: RunOptions): Promise<number> {
       omitted: omitted.length,
       artifactsUrl: runUrl,
       history,
-      viewerUrl,
       renderNote,
       configFile: ctx.config ? path.relative(projectRoot, ctx.config.file) : undefined,
       checklist: manifest.checklist.map((f) => {
@@ -762,45 +726,40 @@ async function runInner(o: RunOptions): Promise<number> {
       }),
       version: VERSION,
       issuesUrl: 'https://github.com/paul9172-star/screenpin/issues',
-    });
+    };
+    // publish.json lets a separate, secret-holding job upload and comment without running this project's code
+    const draft: PublishDraft = { schema: 1, version: VERSION, input, ids: manifest.components.map((x) => x.id) };
+    fs.writeFileSync(path.join(outRoot, DRAFT_FILE), JSON.stringify(draft));
+    // hosted viewer: one link per run instead of "download the artifact zip". A failed upload never fails the run.
+    const viewerUrl = o.dryRun
+      ? undefined
+      : await uploadIfConfigured(
+          {
+            upload: o.upload,
+            repo: repo ?? 'local/repo',
+            pr: o.pr ?? 0,
+            sha: headSha,
+            outRoot,
+            manifest,
+            linkDays: o.linkDays,
+            linkHours: o.linkHours,
+          },
+          log,
+        );
+    const body = renderComment(withViewer(input, draft.ids!, viewerUrl));
     fs.writeFileSync(path.join(outRoot, 'comment.md'), body);
     if (o.dryRun)
       log(
         `▸ dry-run: 코멘트를 ${toPosix(path.relative(process.cwd(), path.join(outRoot, 'comment.md')))}에 저장했습니다 (게시 안 함)`,
       );
-    else if (!o.pr || !repo) log('▸ 코멘트 생략: --pr 번호와 저장소(GITHUB_REPOSITORY 또는 --repo)가 필요합니다');
-    else await postComment(o, repo, body, log);
+    else if (o.comment && (!o.pr || !repo))
+      log('▸ 코멘트 생략: --pr 번호와 저장소(GITHUB_REPOSITORY 또는 --repo)가 필요합니다');
+    else if (o.comment && o.pr && repo) await postComment({ pr: o.pr }, repo, body, log);
   }
 
   if (o.json) process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
   log(`✔ done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   return 0;
-}
-
-async function postComment(o: RunOptions, repo: string, body: string, log: (...a: unknown[]) => void) {
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) {
-    log('▸ 코멘트 생략: GITHUB_TOKEN이 없습니다');
-    return;
-  }
-  try {
-    const res = await upsertComment(commentsApi({ token, repo, pr: o.pr!, apiUrl: process.env.GITHUB_API_URL }), {
-      repo,
-      pr: o.pr!,
-      body,
-    });
-    log(`▸ PR comment ${res.action} (id ${res.id})`);
-  } catch (e) {
-    if (e instanceof GitHubApiError && e.code === 'E_PERMISSION') {
-      // fork PRs get a read-only token; the artifacts are still produced, so don't fail the check
-      log(
-        "▸ E_PERMISSION: PR에 코멘트를 달 권한이 없어요. 워크플로의 'pull-requests: write'를 확인해 주세요. 포크 PR이면 아티팩트만 생성됩니다.",
-      );
-      log(`  ${e.message}`);
-      return;
-    }
-    throw e;
-  }
 }
 
 /** Run `fn` over `items` with at most `n` in flight. */

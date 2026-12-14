@@ -66,6 +66,16 @@ npx wrangler secret put UPLOAD_TOKEN < upload-token.txt
 printf '내계정/내레포,내계정/screenpin' | npx wrangler secret put ALLOWED_REPOS
 ```
 
+`ALLOWED_REPOS`는 **필수**입니다. 비워 두면 공용 `UPLOAD_TOKEN`으로는 업로드가 거부됩니다.
+레포가 여럿이면 레포마다 토큰을 따로 주는 쪽이 안전합니다. 한 레포의 CI에서 토큰이 새도 다른 레포 이름으로는 올릴 수 없습니다. `UPLOAD_TOKENS`에 적힌 레포는 공용 `UPLOAD_TOKEN`으로는 올릴 수 없습니다.
+
+```bash
+npx wrangler secret put UPLOAD_TOKENS
+# 입력 예: 내계정/내레포=<토큰1>,내계정/다른레포=<토큰2>
+```
+
+워크플로는 `render`(PR 코드 실행, 비밀값 없음)와 `publish`(비밀값, PR 코드 실행 안 함) 두 job으로 나뉩니다. `screenpin init`이 만든 파일이나 `docs/workflows/screenpin.yml`을 그대로 쓰고, 비밀값을 `render` job에 넣지 마세요.
+
 핀 코멘트·승인 의사를 PR 댓글로도 남기려면 (선택) 아래 "PR 댓글 연동" 중 하나를 설정합니다.
 
 다 넣은 뒤 `npx wrangler secret list`로 확인하고, `/healthz`가 여전히 `ok`인지 봅니다. 비밀 값은 넣는 즉시 반영돼서 다시 배포할 필요가 없습니다.

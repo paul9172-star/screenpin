@@ -23,7 +23,7 @@ crons = ["17 18 * * *"]   # 03:17 KST
 [vars]
 LINK_TTL_DAYS = "30"
 # ALLOWED_REPOS (which repos may upload) is a secret, so private repo names stay out of this file:
-#   npx wrangler secret put ALLOWED_REPOS   → owner/repo,owner/other   (unset = any repo holding the upload token)
+#   npx wrangler secret put ALLOWED_REPOS   → owner/repo,owner/other   (required for the shared UPLOAD_TOKEN; unset = uploads refused)
 # PUBLIC_ORIGIN = "https://screenproof-viewer.<account>.workers.dev"
 
-# Secrets (wrangler secret put …): SIGNING_KEY, UPLOAD_TOKEN, ALLOWED_REPOS, GITHUB_TOKEN (optional)
+# Secrets (wrangler secret put …): SIGNING_KEY, UPLOAD_TOKEN + ALLOWED_REPOS and/or UPLOAD_TOKENS (owner/repo=token,…), GITHUB_TOKEN (optional)

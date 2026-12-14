@@ -18,7 +18,7 @@ import { viewerPage } from './ui/page';
  *   GET  /api/runs/:id/guest-links?t=    member         → { links }
  *   POST /api/runs/:id/guest-links?t=    member         { days?, name? } → { id, url, days }
  *   DELETE /api/runs/:id/guest-links/:g  member         revoke: the link stops working at once
- *   POST /api/runs/:id/verdict?t=        member|guest   { verdict, author, note? } → PR comment
+ *   POST /api/runs/:id/verdict?t=        member         { verdict, author, note? } → PR comment
  *   POST /api/runs/:id/unlock?t=         member|guest   { password } → { token } (password-gated runs)
  * A run may carry a password (set at upload): member/guest links then need one unlock before any data.
  * Link expiry defaults to LINK_TTL_DAYS; an upload may shorten it (expiresInHours/expiresInDays).
@@ -73,6 +73,12 @@ const tooMany = (retry: number) =>
     },
   );
 
+const list = (v: string | undefined) =>
+  (v ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+
 const randomId = (bytes = 16) => {
   const a = crypto.getRandomValues(new Uint8Array(bytes));
   return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -126,10 +132,23 @@ export function createHandler(deps: Deps = {}) {
   const ttlDays = (env: Env) => Math.min(Math.max(Number(env.LINK_TTL_DAYS ?? 30) || 30, 1), 90);
   const origin = (env: Env, req: Request) => env.PUBLIC_ORIGIN?.replace(/\/$/, '') ?? new URL(req.url).origin;
 
-  const uploader = (env: Env, req: Request) => {
+  /**
+   * Upload auth is bound to a repo. UPLOAD_TOKENS ("owner/repo=token,…") gives each repo its own token, so a token
+   * leaked from one repo's CI cannot upload (or make the bot comment) as another. The shared UPLOAD_TOKEN still works,
+   * but only for repos listed in ALLOWED_REPOS — with neither configured, uploads are refused.
+   */
+  const uploader = (env: Env, req: Request, repo: string): Response | null => {
     const h = req.headers.get('authorization') ?? '';
     const given = h.startsWith('Bearer ') ? h.slice(7) : '';
-    return Boolean(env.UPLOAD_TOKEN) && safeEqual(given, env.UPLOAD_TOKEN);
+    const perRepo = list(env.UPLOAD_TOKENS)
+      .map((pair) => pair.split('='))
+      .find(([r]) => r === repo)?.[1];
+    if (perRepo) return given && safeEqual(given, perRepo) ? null : fail(401, '업로드 토큰이 올바르지 않습니다');
+    if (!env.UPLOAD_TOKEN || !given || !safeEqual(given, env.UPLOAD_TOKEN))
+      return fail(401, '업로드 토큰이 올바르지 않습니다');
+    const allowed = list(env.ALLOWED_REPOS);
+    if (!allowed.length) return fail(403, '업로드할 레포가 설정되지 않았습니다 (ALLOWED_REPOS 또는 UPLOAD_TOKENS)');
+    return allowed.includes(repo) ? null : fail(403, '허용되지 않은 레포입니다');
   };
 
   const getRun = async (env: Env, id: string) => {
@@ -221,7 +240,8 @@ export function createHandler(deps: Deps = {}) {
 
       // ---- upload (GitHub Action) ----
       if (method === 'POST' && url.pathname === '/api/runs') {
-        if (!uploader(env, req)) return fail(401, '업로드 토큰이 올바르지 않습니다');
+        if (!(req.headers.get('authorization') ?? '').startsWith('Bearer '))
+          return fail(401, '업로드 토큰이 올바르지 않습니다');
         const body = (await req.json().catch(() => null)) as {
           repo?: string;
           pr?: number;
@@ -232,11 +252,8 @@ export function createHandler(deps: Deps = {}) {
         } | null;
         if (!body?.repo || !/^[\w.-]+\/[\w.-]+$/.test(body.repo) || !Number.isInteger(body.pr) || !body.sha)
           return fail(400, 'repo(owner/name), pr(숫자), sha가 필요합니다');
-        const allowed = (env.ALLOWED_REPOS ?? '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        if (allowed.length && !allowed.includes(body.repo)) return fail(403, '허용되지 않은 레포입니다');
+        const denied = uploader(env, req, body.repo);
+        if (denied) return denied;
         const over = await limited(env, `run:${body.repo}`, LIMITS.runHour);
         if (over) return over;
         const password = body.password ? String(body.password) : '';
@@ -276,9 +293,10 @@ export function createHandler(deps: Deps = {}) {
         const rest = parts.slice(3);
 
         if (method === 'PUT' && rest[0] === 'files') {
-          if (!uploader(env, req)) return fail(401, '업로드 토큰이 올바르지 않습니다');
           const run = await getRun(env, runId);
           if (!run || run.status !== 'uploading') return fail(404, '업로드 중인 실행이 아닙니다');
+          const denied = uploader(env, req, run.repo);
+          if (denied) return denied;
           const path = safeArtifactPath(rest.slice(1).join('/'));
           if (!path) return fail(400, 'components/ 아래 경로만 올릴 수 있습니다');
           const over = await limited(env, `files:${runId}`, LIMITS.filesPerRun);
@@ -292,9 +310,12 @@ export function createHandler(deps: Deps = {}) {
         }
 
         if (method === 'POST' && rest[0] === 'complete') {
-          if (!uploader(env, req)) return fail(401, '업로드 토큰이 올바르지 않습니다');
           const run = await getRun(env, runId);
           if (!run) return fail(404, '실행을 찾지 못했습니다');
+          const denied = uploader(env, req, run.repo);
+          if (denied) return denied;
+          // a finished run is immutable: its manifest cannot be swapped after the PR comment links to it
+          if (run.status !== 'uploading') return fail(409, '이미 완료된 실행입니다');
           const body = (await req.json().catch(() => null)) as { manifest?: { components?: unknown[] } } | null;
           if (!body?.manifest || !Array.isArray(body.manifest.components)) return fail(400, 'manifest가 필요합니다');
           // the viewer needs names, states, render results and checklist; props schemas stay in the artifact zip
@@ -472,6 +493,8 @@ export function createHandler(deps: Deps = {}) {
         }
 
         if (rest[0] === 'verdict' && method === 'POST') {
+          // the PR-comment link is a guest link anyone who can see the PR may open: no verdicts through it
+          if (claims.s !== 'member') return fail(403, '게스트는 승인·수정 요청을 남길 수 없습니다 (핀 코멘트는 가능)');
           const b = (await req.json().catch(() => null)) as { verdict?: string; author?: string; note?: string } | null;
           const verdict = b?.verdict === 'approve' || b?.verdict === 'changes' ? b.verdict : null;
           const author = String(b?.author ?? claims.n ?? '').trim();

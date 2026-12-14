@@ -69,10 +69,10 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write # PR 코멘트
 
 jobs:
-  screenpin:
+  # PR 코드를 실행하는 job: 비밀값을 넣지 않습니다
+  render:
     # Draft PR은 건너뜁니다. "Ready for review"를 누르면 돌아요
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -85,7 +85,21 @@ ${setup}      - name: Install dependencies (no lifecycle scripts)
         run: ${INSTALL[w.pm]}
       - uses: ${ACTION_REF}
         with:
-${w.root === '.' ? '' : `          root: ${w.root}\n`}          viewer-url: \${{ vars.SCREENPIN_VIEWER_URL }}
+          mode: render
+${w.root === '.' ? '' : `          root: ${w.root}\n`}
+  # 비밀값을 쓰는 job: PR 코드를 받지도 실행하지도 않고, render 결과만 올리고 코멘트합니다
+  publish:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # PR 코멘트
+    steps:
+      - uses: ${ACTION_REF}
+        with:
+          mode: publish
+          viewer-url: \${{ vars.SCREENPIN_VIEWER_URL }}
           upload-token: \${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
 `;
 }

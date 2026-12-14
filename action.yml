@@ -5,13 +5,22 @@ branding:
   icon: eye
   color: green
 
-# Use after checkout (fetch-depth: 0) and installing the project's dependencies:
-#   - uses: paul9172-star/screenpin@main
-#     with:
-#       viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
-#       upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
-# Needs `permissions: pull-requests: write` for the comment. Runs only on pull_request events.
+# Recommended: two jobs, so the PR's code (screenpin.config.*, its dependencies) never runs next to a secret.
+#   render  (after checkout with fetch-depth: 0 and installing deps; no secrets, contents: read)
+#     - uses: paul9172-star/screenpin@main
+#       with: { mode: render }
+#   publish (needs: render; no checkout of the PR, pull-requests: write)
+#     - uses: paul9172-star/screenpin@main
+#       with:
+#         mode: publish
+#         viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
+#         upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}
+# mode: all (default) does both in one job: simpler, but the PR's code runs with the tokens in reach.
+# Runs only on pull_request events.
 inputs:
+  mode:
+    description: "all (한 job) | render (PR 코드 실행, 비밀값 없음) | publish (render 결과로 업로드·코멘트, PR 코드 실행 안 함)"
+    default: all
   root:
     description: 앱 폴더 (package.json 위치). 모노레포면 apps/web 처럼
     default: "."
@@ -50,7 +59,7 @@ runs:
         pnpm --filter screenpin build
 
     - name: Restore bundle cache
-      if: startsWith(github.event_name, 'pull_request') && inputs.cache == 'true'
+      if: startsWith(github.event_name, 'pull_request') && inputs.cache == 'true' && inputs.mode != 'publish'
       uses: actions/cache@v4
       with:
         path: ${{ inputs.root }}/.screenpin-cache
@@ -58,7 +67,7 @@ runs:
         restore-keys: screenpin-${{ github.event.pull_request.number }}-
 
     - name: Render changed screens and comment
-      if: startsWith(github.event_name, 'pull_request')
+      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'all'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
@@ -74,8 +83,23 @@ runs:
         if [ "$SP_CACHE" = "true" ]; then args+=(--cache-dir "$SP_ROOT/.screenpin-cache"); fi
         node "$GITHUB_ACTION_PATH/cli/bin/screenpin.mjs" "${args[@]}"
 
+    # render: no token in the environment; the comment draft (publish.json) goes to the publish job as an artifact
+    - name: Render changed screens (no secrets)
+      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'render'
+      shell: bash
+      env:
+        SP_ROOT: ${{ inputs.root }}
+        SP_BASE: ${{ github.event.pull_request.base.sha }}
+        SP_HEAD: ${{ github.event.pull_request.head.sha }}
+        SP_PR: ${{ github.event.pull_request.number }}
+        SP_CACHE: ${{ inputs.cache }}
+      run: |
+        args=(run --root "$SP_ROOT" --base "$SP_BASE" --head "$SP_HEAD" --pr "$SP_PR" --dry-run)
+        if [ "$SP_CACHE" = "true" ]; then args+=(--cache-dir "$SP_ROOT/.screenpin-cache"); fi
+        node "$GITHUB_ACTION_PATH/cli/bin/screenpin.mjs" "${args[@]}"
+
     - name: Keep artifacts (7 days)
-      if: always() && startsWith(github.event_name, 'pull_request') && inputs.keep-artifacts == 'true'
+      if: always() && startsWith(github.event_name, 'pull_request') && (inputs.keep-artifacts == 'true' || inputs.mode == 'render')
       uses: actions/upload-artifact@v4
       with:
         name: screenpin-artifacts
@@ -83,3 +107,27 @@ runs:
         include-hidden-files: true
         retention-days: 7
         if-no-files-found: ignore
+
+    - name: Fetch render result
+      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'publish'
+      uses: actions/download-artifact@v4
+      with:
+        name: screenpin-artifacts
+        path: ${{ runner.temp }}/screenpin-artifact
+
+    # repo, PR and SHA come from the event, never from the PR-built files
+    - name: Upload to viewer and comment
+      if: startsWith(github.event_name, 'pull_request') && inputs.mode == 'publish'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        SCREENPIN_UPLOAD_TOKEN: ${{ inputs.upload-token }}
+        SP_OUT: ${{ runner.temp }}/screenpin-artifact
+        SP_VIEWER: ${{ inputs.viewer-url }}
+        SP_REPO: ${{ github.repository }}
+        SP_PR: ${{ github.event.pull_request.number }}
+        SP_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        args=(publish --out "$SP_OUT" --repo "$SP_REPO" --pr "$SP_PR" --sha "$SP_HEAD" --comment)
+        if [ -n "$SP_VIEWER" ]; then args+=(--upload "$SP_VIEWER"); fi
+        node "$GITHUB_ACTION_PATH/cli/bin/screenpin.mjs" "${args[@]}"

@@ -17,6 +17,10 @@ describe('workflowYaml', () => {
     expect(y).toContain('pnpm install --frozen-lockfile --ignore-scripts');
     expect(y).toContain('- "packages/**"');
     expect(y).toContain('- "apps/web/screenpin.config.*"');
+    // secrets live only in the publish job, which never runs the PR's code
+    const publishJob = y.indexOf('\n  publish:');
+    expect(publishJob).toBeGreaterThan(y.indexOf('mode: render'));
+    expect(y.indexOf('secrets.')).toBeGreaterThan(publishJob);
   });
 });
 
