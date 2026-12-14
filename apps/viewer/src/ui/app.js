@@ -190,8 +190,13 @@
       ),
       h('span', { class: 'spacer' }),
       d.scope === 'member' ? h('button', { type: 'button', class: 'btn', onclick: share }, '게스트 초대') : null,
-      h('button', { type: 'button', class: 'btn warn', onclick: () => verdict('changes') }, '수정 요청'),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => verdict('approve') }, '승인 의사'),
+      // verdicts are member-only (the worker refuses guests)
+      d.scope === 'member'
+        ? h('button', { type: 'button', class: 'btn warn', onclick: () => verdict('changes') }, '수정 요청')
+        : null,
+      d.scope === 'member'
+        ? h('button', { type: 'button', class: 'btn primary', onclick: () => verdict('approve') }, '승인 의사')
+        : null,
     );
   }
 

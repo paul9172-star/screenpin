@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import { envValue } from '@screenpin/core';
 import { doctor } from './doctor';
 import { init } from './init';
+import { publish } from './publish';
 import { VERSION, run } from './run';
 
 const HELP = `screenpin ${VERSION}
@@ -16,6 +17,18 @@ init 옵션:
   --dry-run           파일을 쓰지 않고 내용만 출력
   --force             이미 있는 파일도 덮어쓰기
   --no-workflow       설정 초안만 만들기
+
+  screenpin publish [옵션]  run --dry-run 결과(--out 폴더)를 뷰어에 올리고 PR 코멘트를 답니다.
+                            프로젝트 코드를 실행하지 않으므로 비밀값이 있는 job에서 이것만 실행하세요
+
+publish 옵션:
+  --out <dir>         run이 만든 출력 폴더 (publish.json, manifest.json, components/)
+  --repo <owner/name> 저장소 (기본: GITHUB_REPOSITORY) — 파일 내용이 아니라 이 값을 믿습니다
+  --pr <number>       PR 번호
+  --sha <commit>      head 커밋
+  --comment           PR 코멘트 작성/갱신 (GITHUB_TOKEN 필요)
+  --upload <url>      호스팅 뷰어 주소 (SCREENPIN_UPLOAD_TOKEN 필요, 기본: SCREENPIN_VIEWER_URL)
+  --link-days / --link-hours / SCREENPIN_LINK_PASSWORD   run과 같음
 
 run 옵션:
   --root <dir>        앱 폴더 (package.json 위치, 기본: 현재 폴더)
@@ -53,6 +66,32 @@ async function main(): Promise<number> {
   if (cmd === 'doctor') {
     const { values } = parseArgs({ args: rest, options: { root: { type: 'string' } } });
     return doctor(values.root);
+  }
+  if (cmd === 'publish') {
+    const { values } = parseArgs({
+      args: rest,
+      options: {
+        out: { type: 'string' },
+        repo: { type: 'string' },
+        pr: { type: 'string' },
+        sha: { type: 'string' },
+        comment: { type: 'boolean', default: false },
+        upload: { type: 'string' },
+        'link-days': { type: 'string' },
+        'link-hours': { type: 'string' },
+      },
+    });
+    if (!values.out) throw new Error('publish에는 --out 폴더가 필요합니다');
+    return publish({
+      out: values.out,
+      repo: values.repo ?? process.env.GITHUB_REPOSITORY ?? '',
+      pr: Number(values.pr),
+      sha: values.sha ?? '',
+      comment: values.comment!,
+      upload: values.upload ?? envValue('VIEWER_URL'),
+      linkDays: values['link-days'] ? Number(values['link-days']) : undefined,
+      linkHours: values['link-hours'] ? Number(values['link-hours']) : undefined,
+    });
   }
   if (cmd === 'init') {
     const { values } = parseArgs({

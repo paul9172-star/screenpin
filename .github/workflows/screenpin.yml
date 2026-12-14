@@ -16,10 +16,10 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
-  artifact:
+  # runs the PR's code: no secrets here
+  render:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -35,7 +35,29 @@ jobs:
       # the action from this checkout (same as `uses: paul9172-star/screenpin@main` in other repos)
       - uses: ./
         with:
+          mode: render
           root: examples/demo-next
+
+  # holds the secrets: runs the action from the base commit, never the PR's code
+  publish:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      # the PR that introduces `mode: publish` has a base without it: skip once instead of failing
+      - id: base
+        run: grep -q "mode == 'publish'" action.yml && echo ok=true >> "$GITHUB_OUTPUT" || echo "::notice::base 커밋의 action에 publish 모드가 없어 이번만 업로드·코멘트를 건너뜁니다"
+      - if: steps.base.outputs.ok == 'true'
+        uses: ./
+        with:
+          mode: publish
           # hosted viewer (docs/DEPLOY.md): uploads only when both are set, otherwise links the artifact zip
           viewer-url: ${{ vars.SCREENPIN_VIEWER_URL }}
           upload-token: ${{ secrets.SCREENPIN_UPLOAD_TOKEN }}

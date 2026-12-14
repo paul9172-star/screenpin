@@ -42,15 +42,17 @@ export type Env = {
   DB: SqlDatabase;
   /** secret: HMAC key for viewer, guest and file links (32+ random bytes) */
   SIGNING_KEY: string;
-  /** secret: bearer token the GitHub Action uses to upload (one per installation for now) */
-  UPLOAD_TOKEN: string;
+  /** secret: shared bearer token for uploads; accepted only for repos in ALLOWED_REPOS */
+  UPLOAD_TOKEN?: string;
+  /** secret (preferred): per-repo upload tokens, "owner/repo=token,owner/other=token2" — a leaked token cannot act as another repo */
+  UPLOAD_TOKENS?: string;
   /** secret, optional: token that may comment on the repos (bot account PAT or app installation token) */
   GITHUB_TOKEN?: string;
   /** secret, optional: GitHub App id; with GITHUB_APP_PRIVATE_KEY, comments come from the App ("<name>[bot]") */
   GITHUB_APP_ID?: string;
   /** secret, optional: the App's private key (.pem as downloaded, PKCS#1 or PKCS#8) */
   GITHUB_APP_PRIVATE_KEY?: string;
-  /** secret (recommended): comma-separated owner/repo list allowed to upload; empty = any. A secret, not a var, so private repo names never land in wrangler.toml */
+  /** secret: comma-separated owner/repo list the shared UPLOAD_TOKEN may upload for; empty = shared token refused. A secret, not a var, so private repo names never land in wrangler.toml */
   ALLOWED_REPOS?: string;
   /** optional: days a viewer link from the PR comment stays valid (default 30) */
   LINK_TTL_DAYS?: string;
