@@ -9,6 +9,8 @@ on:
       - "packages/**"
       - "cli/**"
       - "action.yml"
+      # editing this workflow (e.g. the all-mode job) must run it, or a change here is never exercised
+      - ".github/workflows/screenpin.yml"
 
 concurrency:
   group: screenpin-${{ github.event.pull_request.number }}
